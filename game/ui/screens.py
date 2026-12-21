@@ -35,6 +35,20 @@ def every(seconds: int) -> str:
 class ButtonColumn(Panel):
     WIDTH, STEP = 120, 19
 
+    def drop(self, text: str) -> None:
+        """Take a button away, and close the gap."""
+        gone = next((b for b in self.children if getattr(b, "text", None) == text), None)
+        if gone is None:
+            return
+        self.children = [b for b in self.children if b is not gone]
+        self.fixed = [b for b in self.fixed if b is not gone]
+        for button in self.children:
+            if button.offset[1] > gone.offset[1]:
+                button.offset = button.offset[0], button.offset[1] - self.STEP
+        self.rect.height -= self.STEP
+        self.offset = self.offset[0], self.offset[1] + self.STEP // 2
+        self.place(0, 0)
+
     def __init__(self, title: str, buttons: list[tuple[str, Callable]], on_close=None):
         top = 22 if title else self.PAD
         super().__init__((0, 0), (self.WIDTH, top + self.STEP * len(buttons) + self.PAD - 3),
@@ -43,15 +57,24 @@ class ButtonColumn(Panel):
                                   text, action) for i, (text, action) in enumerate(buttons)])
 
 
+LAUNCHER = "CC Game Launcher"
+
+
+def launcher_button(show) -> list:
+    """The way to the optional note about the launcher, while there is one to show."""
+    return [(LAUNCHER, show)] if show else []
+
+
 class TitleScreen(ButtonColumn):
     pauses, is_title = True, True
 
-    def __init__(self, has_farm: bool, actions: Actions, new_farm, settings, guide):
+    def __init__(self, has_farm: bool, actions: Actions, new_farm, settings, guide,
+                 launcher=None):
         buttons = [("Continue" if has_farm else "Start farming", actions.play)]
         if has_farm:
             buttons.append(("New farm", new_farm))
         super().__init__("", buttons + [("Guide", guide), ("Settings", settings),
-                                        ("Quit", actions.quit)])
+                                        *launcher_button(launcher), ("Quit", actions.quit)])
         self.message = ""
         self._logo: pygame.Surface | None = None
 
@@ -79,10 +102,10 @@ class TitleScreen(ButtonColumn):
 class PauseMenu(ButtonColumn):
     pauses = True
 
-    def __init__(self, actions: Actions, close, settings, guide):
+    def __init__(self, actions: Actions, close, settings, guide, launcher=None):
         super().__init__("Paused", [("Resume", close), ("Guide", guide), ("Settings", settings),
-                                    ("Title screen", actions.to_title), ("Quit", actions.quit)],
-                         close)
+                                    ("Title screen", actions.to_title), *launcher_button(launcher),
+                                    ("Quit", actions.quit)], close)
 
 
 class NewFarmQuestion(Panel):

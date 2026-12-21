@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.2
+
+- Title screen and pause menu: an optional note about the CC Game Launcher, which keeps all CC
+  games in one place. It only shows while the launcher is not installed, and "Not now" hides it
+  for good. Tiny Plots never needs it
+
 ## 1.5.1
 
 - Selling keeps back only what a building needs for its next batch, no longer a second batch

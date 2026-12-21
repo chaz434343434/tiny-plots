@@ -117,4 +117,6 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   TaskBoard.usable is the one place that says what a building may take from storage.
   World.sprinkled = tiles kept wet, planted or not. Popups keep their place too ("window <class>").
   The exe carries CCGame = "tiny-plots" in its version info for the user's CC Game Launcher.
+  ui/launcher_note.py: the optional CC Game Launcher note (same rules as the launcher's kit/cc_promo.py).
+  tests/conftest.py points APPDATA at a temporary folder for every test.
 - All phases of PLAN.md are done. Left: its stretch goals, itch.io upload, key remapping.

@@ -21,9 +21,11 @@ from game.ui.goals_menu import GoalsMenu
 from game.ui.guide import GuidePanel
 from game.ui.hint_card import HintCard
 from game.ui.hud import MARGIN, WIDTH, Hud
+from game.ui import launcher_note
 from game.ui.make_menu import MakeMenu
 from game.ui.movable import Loose, Mover
-from game.ui.screens import Actions, NewFarmQuestion, PauseMenu, SettingsPanel, TitleScreen, nothing
+from game.ui.screens import (LAUNCHER, Actions, ButtonColumn, NewFarmQuestion, PauseMenu,
+                             SettingsPanel, TitleScreen, nothing)
 from game.ui.seed_menu import SeedMenu
 from game.ui.shop import Shop
 from game.ui.tools import Tool, WorldTools
@@ -213,7 +215,7 @@ class GameUi:
         self.close()
         self.tools.cancel()
         title = TitleScreen(has_farm, self.actions, self.ask_new_farm, self.show_settings,
-                            self.show_guide)
+                            self.show_guide, self._launcher())
         title.message = message
         self.show(title)
 
@@ -221,7 +223,19 @@ class GameUi:
         self.show(NewFarmQuestion(self.actions.new_farm, self.close_popup))
 
     def show_pause(self) -> None:
-        self.show(PauseMenu(self.actions, self.close_popup, self.show_settings, self.show_guide))
+        self.show(PauseMenu(self.actions, self.close_popup, self.show_settings, self.show_guide,
+                            self._launcher()))
+
+    def _launcher(self):
+        """Opens the note about the CC Game Launcher, if it should be offered at all."""
+        return self.show_launcher_note if launcher_note.wanted() else None
+
+    def show_launcher_note(self) -> None:
+        def close() -> None:
+            self.close_popup()
+            if not launcher_note.wanted() and isinstance(self.popup, ButtonColumn):
+                self.popup.drop(LAUNCHER)          # "Not now" was chosen
+        self.show(launcher_note.LauncherNote(close))
 
     def show_settings(self) -> None:
         self.show(SettingsPanel(self.settings, self.close_popup,
