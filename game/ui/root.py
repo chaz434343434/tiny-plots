@@ -10,6 +10,7 @@ from game.render.viewport import INTERNAL_SIZE
 from game.ui.art import UiArt
 from game.ui.build_menu import BuildMenu
 from game.ui.fella_menu import FellaMenu
+from game.ui.goals_menu import GoalsMenu
 from game.ui.hud import MARGIN, Hud
 from game.ui.seed_menu import SeedMenu
 from game.ui.shop import Shop
@@ -18,7 +19,8 @@ from game.ui.widgets import Button, Container, Panel, Skin, draw_tooltip
 
 MENU_WIDTH = 166
 TOOLBAR_HEIGHT = 16
-MENUS = ("Seeds", "Build", "Fellas", "Shop")
+MENUS = ("Seeds", "Build", "Fellas", "Shop", "Goals")
+BUTTON_WIDTH = 39
 
 
 class GameUi:
@@ -35,11 +37,12 @@ class GameUi:
                               self.close),
             "Build": BuildMenu(spot, size, sim, self.tools, art, self.close),
             "Fellas": FellaMenu(spot, size, sim, art, self.close),
-            "Shop": Shop(spot, size, sim, self.tools, art, self.close)}
+            "Shop": Shop(spot, size, sim, self.tools, art, self.close),
+            "Goals": GoalsMenu(spot, size, sim, self.close)}
         self.menu: str | None = None
-        width = (MENU_WIDTH - 3 * 2) // 4
-        self.toolbar = Container((MARGIN, bar_y), (MENU_WIDTH, TOOLBAR_HEIGHT), [
-            Button((i * (width + 2), 0), (width, TOOLBAR_HEIGHT), name,
+        step = BUTTON_WIDTH + 2
+        self.toolbar = Container((MARGIN, bar_y), (len(MENUS) * step - 2, TOOLBAR_HEIGHT), [
+            Button((i * step, 0), (BUTTON_WIDTH, TOOLBAR_HEIGHT), name,
                    lambda n=name: self.toggle(n), active=lambda n=name: self.menu == n,
                    tip=f"{name} (key {i + 1})")
             for i, name in enumerate(MENUS)])

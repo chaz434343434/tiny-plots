@@ -146,7 +146,7 @@ def test_toolbar_opens_and_closes_menus(ui):
     for name in MENUS:
         ui.click(box_of(ui, name).center)
         assert ui.menu == name
-    ui.click(box_of(ui, "Shop").center)
+    ui.click(box_of(ui, MENUS[-1]).center)
     assert ui.menu is None
 
 

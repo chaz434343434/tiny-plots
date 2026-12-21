@@ -1,0 +1,18 @@
+{
+  "first_harvest": {"name": "First Bite", "text": "Harvest a crop", "counter": "harvested", "goal": 1},
+  "harvest_100": {"name": "Green Thumb", "text": "Harvest 100 crops", "counter": "harvested", "goal": 100},
+  "harvest_1000": {"name": "Full Pantry", "text": "Harvest 1000 crops", "counter": "harvested", "goal": 1000},
+  "weeds_25": {"name": "Tidy Rows", "text": "Pull 25 weeds", "counter": "weeds_pulled", "goal": 25},
+  "weeds_250": {"name": "Weed Whisperer", "text": "Pull 250 weeds", "counter": "weeds_pulled", "goal": 250},
+  "gold_100": {"name": "Pocket Money", "text": "Earn 100 gold", "counter": "gold_earned", "goal": 100},
+  "gold_1000": {"name": "Going Concern", "text": "Earn 1000 gold", "counter": "gold_earned", "goal": 1000},
+  "gold_10000": {"name": "Tiny Tycoon", "text": "Earn 10000 gold", "counter": "gold_earned", "goal": 10000},
+  "land_1": {"name": "Elbow Room", "text": "Buy a land tile", "counter": "land_bought", "goal": 1},
+  "land_25": {"name": "Big Plans", "text": "Buy 25 land tiles", "counter": "land_bought", "goal": 25},
+  "crops_3": {"name": "Variety Pack", "text": "Have 3 kinds of seeds", "counter": "crops_unlocked", "goal": 3},
+  "crops_5": {"name": "Seed Collector", "text": "Have 5 kinds of seeds", "counter": "crops_unlocked", "goal": 5},
+  "decor_1": {"name": "Home Sweet Plot", "text": "Place a decoration", "counter": "decorations_placed", "goal": 1},
+  "decor_15": {"name": "Show Garden", "text": "Place 15 decorations", "counter": "decorations_placed", "goal": 15},
+  "fellas_3": {"name": "Three's Company", "text": "Have 3 fellas", "counter": "fellas_owned", "goal": 3},
+  "fellas_10": {"name": "Tiny Town", "text": "Have 10 fellas", "counter": "fellas_owned", "goal": 10}
+}

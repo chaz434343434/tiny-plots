@@ -16,8 +16,15 @@ def test_unlocking_crops(sim):
     cost = sim.world.crops["wheat"].unlock_cost
     assert sim.unlock_crop("wheat") and sim.economy.gold == 1000 - cost
     assert not sim.unlock_crop("wheat") and sim.economy.gold == 1000 - cost
+    sim.harvested["carrot"] = need = sim.world.crops["tomato"].unlock_requires["carrot"]
     sim.economy.gold = 3
     assert "Costs" in sim.why_not_unlock("tomato") and not sim.unlock_crop("tomato")
+    sim.economy.gold = 1000
+    sim.harvested["carrot"] = need - 1
+    assert sim.missing_harvests("tomato") == ("carrot", need - 1, need)
+    assert "First harvest" in sim.why_not_unlock("tomato") and not sim.unlock_crop("tomato")
+    sim.harvested["carrot"] = need
+    assert sim.unlock_crop("tomato")
 
 
 def test_buying_land(sim):
@@ -25,8 +32,10 @@ def test_buying_land(sim):
     assert "touch" in sim.why_not_buy_land(10, 10)
     assert sim.why_not_buy_land(-1, 0)
     version = sim.world.walk_version
+    price = sim.land_price
+    assert price == round(sim.land_base * sim.land_growth ** 36)
     assert sim.buy_land(16, 18) and sim.world.is_walkable(16, 18)
-    assert sim.economy.gold == 1000 - sim.land_price and sim.world.walk_version > version
+    assert sim.economy.gold == 1000 - price and sim.world.walk_version > version
     assert sim.buy_land(15, 18)                         # now touches the new tile
     sim.economy.gold = 0
     assert not sim.buy_land(14, 18)

@@ -8,6 +8,7 @@ from game.core.clock import TICK_RATE
 from game.core.economy import Economy, load_items
 from game.core.fella import Fella, FellaRules, load_fella_rules
 from game.core.pathfind import Pathfinder
+from game.core.progression import Progression
 from game.core.tasks import JOBS, TaskBoard, TaskType
 from game.core.world import World
 
@@ -24,9 +25,14 @@ class Simulation:
         start = json.loads(START_FILE.read_text(encoding="utf-8"))
         self.economy = Economy(load_items(self.world.crops), start["gold"])
         shop = json.loads(SHOP_FILE.read_text(encoding="utf-8"))
-        self.land_price: int = shop["land_price"]
+        self.land_base: float = shop["land_base"]
+        self.land_growth: float = shop["land_growth"]
+        self.land_price = 0
+        self._update_land_price()
         self.refund_share: float = shop["demolish_refund"]
         self.unlocked = {crop.id for crop in self.world.crops.values() if not crop.unlock_cost}
+        self.progress = Progression()
+        self.progress.set("crops_unlocked", len(self.unlocked))
         self.board = TaskBoard(self.world, self.can_afford_seed)
         self.paths = Pathfinder(self.world)
         self.fellas: list[Fella] = []
@@ -48,6 +54,7 @@ class Simulation:
                   priority: tuple[TaskType, ...] = JOBS) -> Fella:
         fella = Fella(len(self.fellas), name, cell, self.rules, priority)
         self.fellas.append(fella)
+        self.progress.set("fellas_owned", len(self.fellas))
         return fella
 
     @property
@@ -74,13 +81,25 @@ class Simulation:
     def why_not_unlock(self, crop_id: str) -> str:
         if crop_id in self.unlocked:
             return "Already unlocked"
+        missing = self.missing_harvests(crop_id)
+        if missing:
+            other, have, need = missing
+            return f"First harvest {need} {self.world.crops[other].name} ({have} so far)"
         return self._why_not_pay(self.world.crops[crop_id].unlock_cost)
+
+    def missing_harvests(self, crop_id: str) -> tuple[str, int, int] | None:
+        """The first unmet harvest goal before unlocking, as (crop id, have, need)."""
+        for other, need in (self.world.crops[crop_id].unlock_requires or {}).items():
+            if self.harvested[other] < need:
+                return other, self.harvested[other], need
+        return None
 
     def unlock_crop(self, crop_id: str) -> bool:
         if self.why_not_unlock(crop_id):
             return False
         self.economy.spend(self.world.crops[crop_id].unlock_cost)
         self.unlocked.add(crop_id)
+        self.progress.set("crops_unlocked", len(self.unlocked))
         return True
 
     def why_not_buy_land(self, x: int, y: int) -> str:
@@ -98,7 +117,13 @@ class Simulation:
             return False
         self.economy.spend(self.land_price)
         self.world.own(x, y)
+        self._update_land_price()
+        self.progress.add("land_bought")
         return True
+
+    def _update_land_price(self) -> None:
+        """Every tile makes the next one a little more expensive."""
+        self.land_price = round(self.land_base * self.land_growth ** self.world.owned_count)
 
     def why_not_build(self, type_id: str, x: int, y: int, moving: str | None = None) -> str:
         """`moving` is the id of an existing building being moved, which is free."""
@@ -117,6 +142,8 @@ class Simulation:
             return False
         self.economy.spend(self.world.building_types[type_id].cost)
         self.world.add_building(type_id, x, y)
+        if self.world.building_types[type_id].decoration:
+            self.progress.add("decorations_placed")
         return True
 
     def move_building(self, building_id: str, x: int, y: int) -> bool:
@@ -157,6 +184,7 @@ class Simulation:
                 self._do(fella)
                 fella.finish_task(self.board)
         self.economy.tick([b for b in self.world.buildings.values() if b.type.sells])
+        self.progress.set("gold_earned", self.economy.earned)
 
     def _do(self, fella: Fella) -> None:
         task, world = fella.task, self.world
@@ -168,9 +196,11 @@ class Simulation:
             world.water(*task.cell)
         elif task.type is TaskType.WEED:
             world.pull_weeds(*task.cell)
+            self.progress.add("weeds_pulled")
         elif task.type is TaskType.HARVEST:
             crop_id = world.harvest(*task.cell)
             self.harvested[crop_id] += 1
+            self.progress.add("harvested")
             fella.carrying.add(crop_id)
         elif task.deliver:
             fella.carrying.move_to(self.economy.storage)

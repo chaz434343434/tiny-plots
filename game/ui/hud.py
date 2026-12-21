@@ -12,6 +12,7 @@ MARGIN = 4
 ROW = 14
 WIDTH = 78
 TOAST_SECONDS = 1.8
+GOAL_SECONDS = 5.0
 
 
 class Hud(Container):
@@ -20,6 +21,7 @@ class Hud(Container):
         self.sim, self.art = sim, art
         economy = sim.economy
         self.seen_earned = economy.earned
+        self.seen_goals = len(sim.progress.done)
         self.toasts: list[list] = []           # [text, seconds left]
         left, bottom = INTERNAL_SIZE[0] - MARGIN - WIDTH, INTERNAL_SIZE[1] - MARGIN
         self.sell_button = Button((left, bottom - 32), (WIDTH, 15), "Sell all", sim.sell_all,
@@ -66,8 +68,8 @@ class Hud(Container):
     def contains(self, pos) -> bool:
         return any(child.rect.collidepoint(pos) for child in self.children)
 
-    def say(self, text: str) -> None:
-        self.toasts = [t for t in self.toasts if t[0] != text][-3:] + [[text, TOAST_SECONDS]]
+    def say(self, text: str, seconds: float = TOAST_SECONDS) -> None:
+        self.toasts = [t for t in self.toasts if t[0] != text][-3:] + [[text, seconds]]
 
     def update(self, seconds: float) -> None:
         for toast in self.toasts:
@@ -77,6 +79,10 @@ class Hud(Container):
         if gained > 0:
             self.seen_earned = self.sim.economy.earned
             self.say(f"+{gained} gold")
+        for goal_id in self.sim.progress.done[self.seen_goals:]:
+            goal = self.sim.progress.achievements[goal_id]
+            self.say(f"Goal reached: {goal.name}", GOAL_SECONDS)
+        self.seen_goals = len(self.sim.progress.done)
         self.refresh()
 
     def draw(self, surface, skin, mouse) -> None:

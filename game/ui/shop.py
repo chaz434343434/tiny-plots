@@ -35,14 +35,21 @@ class Shop(Panel):
         sim = self.sim
 
         def price() -> str:
-            return "Owned" if crop.id in sim.unlocked else f"{crop.unlock_cost} gold"
+            if crop.id in sim.unlocked:
+                return "Owned"
+            missing = sim.missing_harvests(crop.id)
+            if missing:
+                other, have, need = missing
+                return f"{sim.world.crops[other].name} {have}/{need}"
+            return f"{crop.unlock_cost} gold"
 
         def tip() -> str:
             reason = sim.why_not_unlock(crop.id)
-            return (reason or "Unlock this seed") + f"\nSells for {crop.sell_price} gold"
+            cost = "" if crop.id in sim.unlocked else f", unlocks for {crop.unlock_cost}"
+            return (reason or "Unlock this seed") + f"\nSells for {crop.sell_price} gold{cost}"
 
         return Row(20, [Icon((3, 2), (16, 16), self.art.items[crop.id]),
                         Label((23, 6), crop.name),
-                        Button((self.list.view.width - 60, 3), (56, 14), price,
+                        Button((self.list.view.width - 77, 3), (74, 14), price,
                                lambda: sim.unlock_crop(crop.id),
                                lambda: not sim.why_not_unlock(crop.id))], tip=tip)

@@ -204,6 +204,7 @@ class App:
             self.update_hover()
             for _ in range(ticks):
                 self.tick()
+            self.view.update(elapsed)
             self.ui.update(elapsed)
 
             self.draw(self.clock.alpha)

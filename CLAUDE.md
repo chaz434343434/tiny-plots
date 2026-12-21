@@ -36,7 +36,12 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   game/ui: font.py (pixel font), widgets.py (kit), tools.py (what a world click does),
   root.py (GameUi: HUD, toolbar, menus, tooltips), seed_menu, build_menu, fella_menu, shop.
   Seeds cost gold when planted; starter crops are planted even when broke, so no soft-lock.
-  data/shop.json has the (still flat) land price and the refund share; data/decorations.json the
+  data/shop.json has the land price formula and the refund share; data/decorations.json the
   decorations, which are building types with decoration=True.
   Every clickable widget must show up in hit_boxes(): tests/test_ui.py checks for overlaps.
-- Next: Phase 8, only when the user asks.
+- Phase 8 done. progression.py: counters (COUNTERS) and data/achievements.json; call
+  sim.progress.add/set for new ones. Unlocks need gold and unlock_requires harvests.
+  Goals menu: game/ui/goals_menu.py. Land reveal: WorldView.update.
+  After changing numbers in data/, run tools/balance_report.py. Robot player with 2 fellas
+  unlocks wheat, tomato, berry, pumpkin at about minutes 2, 7, 18 and 34.
+- Next: Phase 9, only when the user asks.

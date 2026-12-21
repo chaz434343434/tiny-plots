@@ -105,6 +105,10 @@ class World:
             self.set_occupant(*cell, building_id)
         return True
 
+    @property
+    def owned_count(self) -> int:
+        return sum(tile.owned for tile in self.tiles)
+
     def touches_owned(self, x: int, y: int) -> bool:
         return any(tile.owned for tile in self.neighbors(x, y))
 

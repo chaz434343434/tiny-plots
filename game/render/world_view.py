@@ -14,6 +14,9 @@ from game.render.viewport import INTERNAL_SIZE
 
 TILE = 16                  # world units per tile
 TUFT_CHANCE = 0.22
+REVEAL_SECONDS = 0.7
+REVEAL_STEPS = 6           # shades between fog and full color
+REVEAL_HOP = 5             # how high new land jumps, in pixels
 TUFTS = ("tuft_a", "tuft_b", "tuft_c")
 
 
@@ -48,6 +51,10 @@ class WorldView:
         rng = random.Random(world.seed)
         self.ground = []
         self.tufts = {}
+        self.known_owned = [tile.owned for tile in world.tiles]
+        self.reveals: dict[int, float] = {}    # tile index -> seconds since it was bought
+        self.fading = {id(looks): [looks[1].tinted(self._fog_shade(i)) for i in range(REVEAL_STEPS)]
+                       for looks in self.grass}
         for tile in world.tiles:
             checker = (tile.x + tile.y) % 2
             self.ground.append(self.grass[checker * 2 + (rng.random() < 0.3)])
@@ -59,6 +66,21 @@ class WorldView:
     def _looks(name: str) -> tuple[StackSprite, StackSprite]:
         sprite = StackSprite.load(name)
         return sprite.tinted(FOG), sprite
+
+    @staticmethod
+    def _fog_shade(step: int) -> tuple[int, ...]:
+        return tuple(c + (255 - c) * step // REVEAL_STEPS for c in FOG)
+
+    def update(self, seconds: float) -> None:
+        """Start the reveal of land that just became owned, and advance running ones."""
+        for index in list(self.reveals):
+            self.reveals[index] += seconds
+            if self.reveals[index] >= REVEAL_SECONDS:
+                del self.reveals[index]
+        for index, tile in enumerate(self.world.tiles):
+            if tile.owned and not self.known_owned[index]:
+                self.known_owned[index] = True
+                self.reveals[index] = 0.0
 
     @property
     def bounds(self) -> tuple[int, int]:
@@ -99,11 +121,16 @@ class WorldView:
                             # Just in front of its own crop, behind the next row.
                             renderer.add(self.weeds, x + half, y + half + 0.1)
                     continue
-                renderer.add(self.ground[index][owned], x + half, y + half, layer=GROUND)
+                sprite, lift = self.ground[index][owned], 0
+                if index in self.reveals:
+                    share = self.reveals[index] / REVEAL_SECONDS
+                    sprite = self.fading[id(self.ground[index])][int(share * REVEAL_STEPS)]
+                    lift = round(REVEAL_HOP * 4 * share * (1 - share))
+                renderer.add(sprite, x + half, y + half, layer=GROUND, lift=lift)
                 tuft = self.tufts.get((tx, ty)) if tile.occupant is None else None
                 if tuft:
                     looks, dx, dy = tuft
-                    renderer.add(looks[owned], x + dx, y + dy)
+                    renderer.add(looks[owned], x + dx, y + dy, lift=lift)
         for building in world.buildings.values():
             w, h = building.type.size
             renderer.add(self.buildings[building.type.id],
