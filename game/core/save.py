@@ -252,6 +252,30 @@ class SaveStore:
         self.path = self.folder / "farm.json"
         self.backups = [self.folder / f"farm.backup{i}.json" for i in range(1, BACKUPS + 1)]
 
+    def set_aside(self) -> Path | None:
+        """Move the farm and its backups out of the way, keeping them. Raises OSError with
+        everything back in place when that fails."""
+        files = [path for path in (self.path, *self.backups) if path.exists()]
+        if not files:
+            return None
+        stamp, n = time.strftime("%Y-%m-%d_%H-%M-%S"), 1
+        folder = self.folder / "old_farms" / stamp
+        while folder.exists():
+            n += 1
+            folder = folder.with_name(f"{stamp}_{n}")
+        folder.mkdir(parents=True)
+        moved = []
+        try:
+            for path in files:
+                os.rename(path, folder / path.name)
+                moved.append(path)
+        except OSError:
+            for path in moved:
+                os.rename(folder / path.name, path)
+            folder.rmdir()
+            raise
+        return folder
+
     def save(self, sim: Simulation, extra: dict | None = None, now: float | None = None) -> None:
         """Raises OSError when the disk does not cooperate; older files stay intact."""
         now = time.time() if now is None else now

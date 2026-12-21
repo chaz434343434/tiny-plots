@@ -63,6 +63,10 @@ class FellaMenu(Panel):
             lambda: setattr(self, "selected", fella.id), lambda: self.selected == fella.id,
             tip=f"{fella.type.name}\n{bonus_text(fella.type)}")
 
+    def _change(self, action, *args) -> None:
+        action(*args)
+        self.sim.progress.add("jobs_changed")
+
     def _job(self, kind: TaskType) -> Row:
         fella, right = self.fella, self.jobs.view.width
 
@@ -73,10 +77,10 @@ class FellaMenu(Panel):
 
         return Row(19, [
             Checkbox((4, 4), JOB_NAMES[kind], lambda: kind in fella.enabled,
-                     lambda: fella.toggle(kind), right - 70),
+                     lambda: self._change(fella.toggle, kind), right - 70),
             Label((0, 6), lambda: f"Lv {fella.level(kind)}", WOOD[1], right=right - 35),
-            Button((right - 31, 3), (13, 13), "", lambda: fella.move_priority(kind, -1),
+            Button((right - 31, 3), (13, 13), "", lambda: self._change(fella.move_priority, kind, -1),
                    lambda: fella.priority[0] != kind, image="arrow_up", tip="Do this sooner"),
-            Button((right - 16, 3), (13, 13), "", lambda: fella.move_priority(kind, 1),
+            Button((right - 16, 3), (13, 13), "", lambda: self._change(fella.move_priority, kind, 1),
                    lambda: fella.priority[-1] != kind, image="arrow_down", tip="Do this later")],
             tip=tip)

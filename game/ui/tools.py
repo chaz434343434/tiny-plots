@@ -95,6 +95,7 @@ class WorldTools:
         sim, x, y = self.sim, tile.x, tile.y
         if self.tool is Tool.SEED:
             sim.world.set_plot(x, y, self.choice, self.replant)
+            sim.progress.add("plots_marked")
         elif self.tool is Tool.CLEAR:
             sim.world.clear_plot(x, y)
         elif self.tool is Tool.BUILD:

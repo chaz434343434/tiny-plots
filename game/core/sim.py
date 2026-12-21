@@ -182,6 +182,8 @@ class Simulation:
             return False
         self.economy.gold += self.refund(building_id)
         self.economy.refunded += self.refund(building_id)
+        building = self.world.buildings[building_id]
+        self.events.append(("demolish", building.x, building.y))
         self.world.remove_building(building_id)
         production = self.production.pop(building_id, None)
         if production:
@@ -334,6 +336,7 @@ class Simulation:
             crop_id = world.get(*task.cell).planned
             self.economy.spend(self.seed_price(crop_id))
             world.plant(*task.cell, crop_id)
+            self.events.append(("plant", *task.cell))
         elif task.type is TaskType.WATER:
             world.water(*task.cell)
         elif task.type is TaskType.WEED:

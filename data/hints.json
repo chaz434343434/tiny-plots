@@ -1,0 +1,12 @@
+[
+  {"title": "Plant something", "counter": "plots_marked", "goal": 3, "gold": 0,
+   "text": "Open Seeds, pick a crop, then drag over your grass. Your fellas plant, water and harvest it."},
+  {"title": "Give out jobs", "counter": "jobs_changed", "goal": 1, "gold": 0,
+   "text": "Open Fellas to choose who does what. Untick a job, or move one up to do it sooner."},
+  {"title": "Sell your crops", "counter": "sell_buttons", "goal": 1, "gold": 0,
+   "text": "Crops go into the crate. The market stall sells them bit by bit, or press Sell all."},
+  {"title": "Grow your farm", "counter": "land_bought", "goal": 1, "gold": 30,
+   "text": "Open Shop and pick Buy land, then click dark tiles next to your farm."},
+  {"title": "Make things", "counter": "products_made", "goal": 1, "gold": 100,
+   "text": "Products sell for more than crops. Build a Mill, then click it to pick what it makes."}
+]

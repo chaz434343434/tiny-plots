@@ -45,6 +45,17 @@ class PixelFont:
         columns = self.letters.get(letter, self.letters["?"])
         return len(columns) + 1 if columns else _SPACE
 
+    def wrap(self, text: str, width: int) -> str:
+        """Break lines between words."""
+        lines = [""]
+        for word in text.split():
+            longer = f"{lines[-1]} {word}".strip()
+            if self.width(longer) > width and lines[-1]:
+                lines.append(word)
+            else:
+                lines[-1] = longer
+        return "\n".join(lines)
+
     def width(self, text: str) -> int:
         return max(0, max(sum(map(self._advance, line)) - 1 for line in text.split("\n")))
 

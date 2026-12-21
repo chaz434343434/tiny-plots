@@ -1,21 +1,28 @@
 """The whole UI: HUD, toolbar, one open menu, tooltips. It sees input before the world."""
 
+from collections.abc import Callable
+
 import pygame
 
+from game.core.hints import Hints
 from game.core.offline import Summary
 from game.core.sim import Simulation
 from game.core.tile import Tile
 from game.render.palette import CREAM, INK
 from game.render.stack import StackSprite
 from game.render.viewport import INTERNAL_SIZE
+from game.settings import Settings
 from game.ui.art import UiArt
 from game.ui.away import AwayPanel
 from game.ui.build_menu import BuildMenu
 from game.ui.fella_menu import FellaMenu
 from game.ui.game_menu import GameMenu, SaveInfo
 from game.ui.goals_menu import GoalsMenu
+from game.ui.guide import GuidePanel
+from game.ui.hint_card import HintCard
 from game.ui.hud import MARGIN, Hud
 from game.ui.make_menu import MakeMenu
+from game.ui.screens import Actions, NewFarmQuestion, PauseMenu, SettingsPanel, TitleScreen
 from game.ui.seed_menu import SeedMenu
 from game.ui.shop import Shop
 from game.ui.tools import WorldTools
@@ -25,29 +32,49 @@ MENU_WIDTH = 166
 TOOLBAR_HEIGHT = 16
 MENUS = ("Seeds", "Build", "Fellas", "Shop", "Goals", "Game")
 BUTTON_WIDTH = 39
+DIM = 110                  # how much the farm darkens while paused, of 255
 
 
 class GameUi:
     def __init__(self, sim: Simulation, item_sprites: dict[str, StackSprite],
-                 saving: SaveInfo | None = None):
-        self.sim, self.skin = sim, Skin()
-        self.art = art = UiArt(sim, item_sprites)
-        self.popup: Panel | None = None        # covers everything until it is closed
-        self.hud = Hud(sim, art)
+                 saving: SaveInfo | None = None, settings: Settings | None = None,
+                 actions: Actions | None = None, hints: Hints | None = None,
+                 sound: Callable[[str], object] = lambda name: None):
+        self.sim, self.skin, self.sound = sim, Skin(), sound
+        self.art = UiArt(sim, item_sprites)
+        self.saving, self.settings = saving or SaveInfo(), settings or Settings()
+        self.actions = actions or Actions()
+        self.popups: list[Panel] = []          # the last one covers everything until closed
+        self.hud = Hud(sim, self.art, sound)
         self.tools = WorldTools(sim, self.hud.say)
+        self.hint_card = HintCard(hints, self.skin.font) if hints else None
+        self.hint_shown = False
+        self.menu: str | None = None
+        self.menus: dict[str, Panel] = {}
+        self._dim: pygame.Surface | None = None
+        self.resize(INTERNAL_SIZE)
 
-        bar_y = INTERNAL_SIZE[1] - MARGIN - TOOLBAR_HEIGHT
+    def resize(self, screen: tuple[int, int]) -> None:
+        """Lay everything out for a screen of this size, in menu pixels."""
+        sim, art, old = self.sim, self.art, self.menus
+        self.size, self._dim = screen, None
+        self.hud.resize(screen)
+        bar_y = screen[1] - MARGIN - TOOLBAR_HEIGHT
         spot, size = (MARGIN, MARGIN), (MENU_WIDTH, bar_y - MARGIN - 3)
-        self.menus: dict[str, Panel] = {
+        self.menus = {
             "Seeds": SeedMenu(spot, size, sim, self.tools, art, lambda: self.open("Shop"),
                               self.close),
             "Build": BuildMenu(spot, size, sim, self.tools, art, self.close),
             "Fellas": FellaMenu(spot, size, sim, art, self.close),
             "Shop": Shop(spot, size, sim, self.tools, art, self.close),
             "Goals": GoalsMenu(spot, size, sim, self.close),
-            "Game": GameMenu(spot, size, saving or SaveInfo(), self.skin.font, self.close),
+            "Game": GameMenu(spot, size, self.saving, self.skin.font, self.settings,
+                             self.show_guide, self.show_settings, self.show_pause, self.close),
             "Make": MakeMenu(spot, size, sim, art, self.close)}    # no toolbar button
-        self.menu: str | None = None
+        if old:
+            self.menus["Fellas"].select(old["Fellas"].selected)
+            if old["Make"].building_id in sim.production:
+                self.menus["Make"].show(old["Make"].building_id)
         step = BUTTON_WIDTH + 2
         self.toolbar = Container((MARGIN, bar_y), (len(MENUS) * step - 2, TOOLBAR_HEIGHT), [
             Button((i * step, 0), (BUTTON_WIDTH, TOOLBAR_HEIGHT), name,
@@ -55,6 +82,8 @@ class GameUi:
                    tip=f"{name} (key {i + 1})")
             for i, name in enumerate(MENUS)])
         self.toolbar.place(0, 0)
+        for popup in self.popups:
+            popup.center(screen)
 
     # Menus
 
@@ -85,10 +114,55 @@ class GameUi:
             self.open("Build")
 
     def show_away(self, summary: Summary) -> None:
-        self.popup = AwayPanel(self.sim, self.art, summary, self.close_popup)
+        self.show(AwayPanel(self.sim, self.art, summary, self.close_popup))
+
+    # Popups
+
+    @property
+    def popup(self) -> Panel | None:
+        return self.popups[-1] if self.popups else None
+
+    @property
+    def paused(self) -> bool:
+        return any(popup.pauses for popup in self.popups)
+
+    @property
+    def on_title(self) -> bool:
+        return any(popup.is_title for popup in self.popups)
+
+    def show(self, popup: Panel) -> None:
+        self.release()
+        popup.center(self.size)
+        self.popups.append(popup)
 
     def close_popup(self) -> None:
-        self.popup = None
+        self.release()
+        self.popups.pop()
+
+    def close_popups(self) -> None:
+        self.release()
+        self.popups.clear()
+
+    def show_title(self, has_farm: bool, message: str = "") -> None:
+        self.close_popups()
+        self.close()
+        self.tools.cancel()
+        title = TitleScreen(has_farm, self.actions, self.ask_new_farm, self.show_settings,
+                            self.show_guide)
+        title.message = message
+        self.show(title)
+
+    def ask_new_farm(self) -> None:
+        self.show(NewFarmQuestion(self.actions.new_farm, self.close_popup))
+
+    def show_pause(self) -> None:
+        self.show(PauseMenu(self.actions, self.close_popup, self.show_settings, self.show_guide))
+
+    def show_settings(self) -> None:
+        self.show(SettingsPanel(self.settings, self.close_popup))
+
+    def show_guide(self) -> None:
+        self.show(GuidePanel(self.sim, self.art, self.close_popup))
 
     @property
     def layers(self) -> list[Container]:
@@ -98,7 +172,8 @@ class GameUi:
     @property
     def _base_layers(self) -> list[Container]:
         menu = [self.menus[self.menu]] if self.menu else []
-        return [*menu, self.toolbar, self.hud]
+        card = [self.hint_card] if self.hint_shown else []
+        return [*menu, self.toolbar, *card, self.hud]
 
     # Input. Each returns True when the UI used it, so the world must not.
 
@@ -111,6 +186,11 @@ class GameUi:
     def click(self, pos) -> bool:
         if not self.contains(pos):
             return False
+        target = next((widget for layer in self.layers for widget, rect in layer.hit_boxes()
+                       if rect.collidepoint(pos)), None)
+        if target:
+            works = not isinstance(target, Button) or target.enabled()
+            self.sound("click" if works else "nope")
         any(layer.click(pos) for layer in self.layers)     # stops at the first that uses it
         return True
 
@@ -129,12 +209,18 @@ class GameUi:
         for layer in self.layers:
             layer.release()
 
-    def back(self) -> None:
-        """Right click or Esc: put the tool away, or else close the menu."""
+    def back(self) -> bool:
+        """Right click or Esc: put the tool away, or else close the menu.
+        False when there was nothing to do."""
         if self.popup:
-            self.close_popup()
-        elif not self.tools.cancel():
-            self.close()
+            if not self.popup.is_title:
+                self.close_popup()
+            return True
+        if self.tools.cancel():
+            return True
+        was_open = self.menu is not None
+        self.close()
+        return was_open
 
     # Drawing
 
@@ -144,12 +230,21 @@ class GameUi:
             self.close()                       # it was demolished
         if self.menu:
             self.menus[self.menu].refresh()
+        self.hint_shown = bool(self.hint_card and self.settings.hints and self.hint_card.refresh(
+            MARGIN + MENU_WIDTH, self.hud.panel.rect.x, self.toolbar.rect.y - 4))
 
     def draw(self, surface: pygame.Surface, mouse, hovered: Tile | None) -> None:
-        for layer in self._base_layers:
-            layer.draw(surface, self.skin, None if self.popup else mouse)
-        if self.tools.status:
-            self._draw_status(surface)
+        if not self.on_title:
+            for layer in self._base_layers:
+                layer.draw(surface, self.skin, None if self.popup else mouse)
+            if self.tools.status:
+                self._draw_status(surface)
+            if self.paused:
+                if self._dim is None:
+                    self._dim = pygame.Surface(self.size)
+                    self._dim.fill(INK)
+                    self._dim.set_alpha(DIM)
+                surface.blit(self._dim, (0, 0))
         if self.popup:
             self.popup.draw(surface, self.skin, mouse)
         if mouse is not None:

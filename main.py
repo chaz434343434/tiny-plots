@@ -3,6 +3,7 @@ from pathlib import Path
 
 from game.app import MAX_FPS, App
 from game.core.save import SaveStore, default_folder
+from game.settings import SettingsFile
 
 
 def main() -> None:
@@ -12,12 +13,13 @@ def main() -> None:
                         help="run with a hidden window for SECONDS, print stats, exit; "
                              "never loads or saves unless --save-dir is given")
     parser.add_argument("--save-dir", type=Path, metavar="FOLDER",
-                        help=f"where the farm is saved (default: {str(default_folder()).replace('%', '%%')})")
+                        help=f"where farm and settings are saved (default: {str(default_folder()).replace('%', '%%')})")
     args = parser.parse_args()
 
     folder = args.save_dir or (default_folder() if args.smoke is None else None)
     app = App(max_fps=0 if args.uncapped else MAX_FPS, hidden=args.smoke is not None,
-              store=SaveStore(folder) if folder else None)
+              store=SaveStore(folder) if folder else None,
+              settings_file=SettingsFile(folder) if folder else None, title=args.smoke is None)
     try:
         app.run(args.smoke)
     finally:

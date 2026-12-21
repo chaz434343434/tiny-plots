@@ -1,0 +1,127 @@
+"""Title screen, pause menu, settings and the question before a new farm."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import pygame
+
+from game.render.palette import CREAM, INK, STRAW, WOOD
+from game.settings import AUTOSAVE_CHOICES, MENU_SIZES, Settings
+from game.ui.widgets import Button, Checkbox, Label, Panel, Slider
+
+
+def nothing() -> None:
+    pass
+
+
+@dataclass
+class Actions:
+    """What the menus can ask the app to do."""
+    play: Callable[[], object] = nothing
+    new_farm: Callable[[], object] = nothing
+    to_title: Callable[[], object] = nothing
+    quit: Callable[[], object] = nothing
+
+
+def every(seconds: int) -> str:
+    if seconds < 60:
+        return f"{seconds} seconds"
+    return "minute" if seconds == 60 else f"{seconds // 60} minutes"
+
+
+class ButtonColumn(Panel):
+    WIDTH, STEP = 120, 19
+
+    def __init__(self, title: str, buttons: list[tuple[str, Callable]], on_close=None):
+        top = 22 if title else self.PAD
+        super().__init__((0, 0), (self.WIDTH, top + self.STEP * len(buttons) + self.PAD - 3),
+                         title, on_close)
+        self.set_children([Button((self.PAD, top + i * self.STEP), (self.WIDTH - 2 * self.PAD, 16),
+                                  text, action) for i, (text, action) in enumerate(buttons)])
+
+
+class TitleScreen(ButtonColumn):
+    pauses, is_title = True, True
+
+    def __init__(self, has_farm: bool, actions: Actions, new_farm, settings, guide):
+        buttons = [("Continue" if has_farm else "Start farming", actions.play)]
+        if has_farm:
+            buttons.append(("New farm", new_farm))
+        super().__init__("", buttons + [("Guide", guide), ("Settings", settings),
+                                        ("Quit", actions.quit)])
+        self.message = ""
+        self._logo: pygame.Surface | None = None
+
+    def draw(self, surface, skin, mouse) -> None:
+        super().draw(surface, skin, mouse)
+        if self._logo is None:
+            dark, light = (skin.font.render("Tiny Plots", c) for c in (INK, STRAW[2]))
+            small = pygame.Surface((dark.get_width() + 2, dark.get_height() + 2), pygame.SRCALPHA)
+            for x in range(3):
+                for y in range(3):
+                    small.blit(dark, (x, y))
+            small.blit(light, (1, 1))
+            self._logo = pygame.transform.scale_by(small, 4)
+        surface.blit(self._logo, self._logo.get_rect(midbottom=(self.rect.centerx, self.rect.y - 8)))
+        if self.message:
+            image = skin.font.render(self.message, CREAM)
+            box = image.get_rect(midtop=(self.rect.centerx, self.rect.bottom + 6)).inflate(8, 6)
+            pygame.draw.rect(surface, INK, box, border_radius=2)
+            surface.blit(image, (box.x + 4, box.y + 3))
+
+
+class PauseMenu(ButtonColumn):
+    pauses = True
+
+    def __init__(self, actions: Actions, close, settings, guide):
+        super().__init__("Paused", [("Resume", close), ("Guide", guide), ("Settings", settings),
+                                    ("Title screen", actions.to_title), ("Quit", actions.quit)],
+                         close)
+
+
+class NewFarmQuestion(Panel):
+    def __init__(self, yes, no):
+        super().__init__((0, 0), (196, 78), "Start a new farm?")
+        self.set_children([
+            Label((self.PAD, 22), "Your farm is kept in the folder\n\"old_farms\", next to your saves.",
+                  WOOD[1]),
+            Button((self.PAD, 54), (88, 16), "New farm", yes),
+            Button((101, 54), (88, 16), "Cancel", no)])
+
+
+class SettingsPanel(Panel):
+    def __init__(self, settings: Settings, on_close):
+        width = 220
+        super().__init__((0, 0), (width, 188), "Settings", on_close)
+        self.settings = settings
+        inner = width - 2 * self.PAD
+        rows, y = [], 23
+        for text, name in (("Volume", "master"), ("Music", "music"), ("Sounds", "sfx")):
+            rows += [Label((self.PAD, y + 1), text),
+                     Slider((70, y), (108, 10), lambda n=name: getattr(settings, n),
+                            lambda value, n=name: setattr(settings, n, value)),
+                     Label((0, y + 1), lambda n=name: f"{getattr(settings, n):.0%}", WOOD[1],
+                           right=width - self.PAD)]
+            y += 15
+        y += 3
+        for text, name, tip in (
+                ("Full screen", "fullscreen", "Key: F11"),
+                ("Reduced motion", "reduced_motion", "No swaying plants, ripples\nor flying particles"),
+                ("Tutorial hints", "hints", "The cards for new farmers")):
+            rows.append(Checkbox((self.PAD, y), text, lambda n=name: getattr(settings, n),
+                                 lambda n=name: setattr(settings, n, not getattr(settings, n)),
+                                 inner, tip))
+            y += 14
+        y += 5
+        rows += [Button((self.PAD, y), (inner, 16), lambda: f"Menu size: {settings.menu_size}",
+                        lambda: self._next("menu_size", MENU_SIZES),
+                        tip="Smaller menus leave more room\non big screens"),
+                 Button((self.PAD, y + 19), (inner, 16),
+                        lambda: f"Save every {every(settings.autosave)}",
+                        lambda: self._next("autosave", AUTOSAVE_CHOICES)),
+                 Button((self.PAD, y + 42), (inner, 16), "Done", on_close)]
+        self.set_children(rows)
+
+    def _next(self, name: str, choices: tuple) -> None:
+        now = choices.index(getattr(self.settings, name))
+        setattr(self.settings, name, choices[(now + 1) % len(choices)])

@@ -2,6 +2,7 @@
 
 import math
 import random
+from collections.abc import Callable
 
 import pygame
 
@@ -25,13 +26,15 @@ class Particle:
 
 
 class Particles:
-    def __init__(self, sim: Simulation):
-        self.sim = sim
+    def __init__(self, sim: Simulation, listen: Callable[[str], object] = lambda kind: None):
+        """`listen` hears about every event too, for sounds."""
+        self.sim, self.listen = sim, listen
+        self.still = False         # reduced motion: no particles at all
         self.rng = random.Random(1)
         self.items: list[Particle] = []
 
     def _add(self, *args, **kwargs) -> None:
-        if len(self.items) < MAX_PARTICLES:
+        if len(self.items) < MAX_PARTICLES and not self.still:
             self.items.append(Particle(*args, **kwargs))
 
     def _burst(self, x, y, n, colors, speed, rise, left, weight=1.0) -> None:
@@ -58,10 +61,11 @@ class Particles:
         sim, rng = self.sim, self.rng
         while sim.events:
             kind, tx, ty = sim.events.popleft()
+            self.listen(kind)
             x, y = (tx + 0.5) * TILE, (ty + 0.5) * TILE
             if kind == "harvest":
                 self._burst(x, y, 9, (CREAM, STRAW[2], ORANGE), 16, 38, 0.8)
-            elif kind == "build":
+            elif kind in ("build", "demolish"):
                 self._burst(x, y + 5, 10, (SKIN[2], SKIN[1]), 26, 10, 0.5, 0.3)
             elif kind == "fella":
                 self._burst(x, y, 24, (CREAM, STRAW[2], LEAF[3], BLUE[2]), 26, 55, 1.1)

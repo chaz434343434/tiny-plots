@@ -67,4 +67,15 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   tests/test_offline.py keeps it close to real play; tuning in data/offline.json.
   App only touches the disk when given a store. Saves: %LOCALAPPDATA%\TinyPlots, or --save-dir.
   Tests and check scripts must never use the default folder: that is the player's real farm.
-- Next: Phase 12, only when the user asks.
+- Phase 12 done. game/settings.py: Settings in settings.json next to the saves, never in farm.json.
+  game/audio.py: buses sfx and music under master; play(name) finds assets/audio/name.ogg or
+  name_0..n.ogg. tools/gen_audio.py makes all sounds and songs (needs ffmpeg; songs.json has the
+  exact loop lengths). Simulation.events are heard through Particles(listen=...).
+  ui/screens.py (title, pause, settings, new farm), ui/guide.py (from the JSON, key G),
+  core/hints.py + data/hints.json (5 cards, step saved in extra["hint"]).
+  GameUi.popups is a stack; a popup with pauses=True stops the ticks. Time on the title screen
+  counts as away: App.away_since, caught up in App.play. New farm moves saves to old_farms/.
+  Menus may be smaller than the world (ui_layout): use ui_mouse() for the UI, mouse_pos() for the
+  world, and GameUi.size instead of INTERNAL_SIZE inside game/ui.
+  Not done: key remapping (optional in the plan).
+- Next: Phase 13, only when the user asks.

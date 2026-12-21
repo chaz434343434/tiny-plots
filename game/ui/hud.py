@@ -1,5 +1,7 @@
 """Always-visible info: gold, stored items, sell buttons and short messages."""
 
+from collections.abc import Callable
+
 import pygame
 
 from game.core.sim import Simulation
@@ -16,25 +18,42 @@ GOAL_SECONDS = 5.0
 
 
 class Hud(Container):
-    def __init__(self, sim: Simulation, art: UiArt):
+    def __init__(self, sim: Simulation, art: UiArt,
+                 sound: Callable[[str], object] = lambda name: None):
         super().__init__((0, 0), INTERNAL_SIZE, [])
-        self.sim, self.art = sim, art
+        self.sim, self.art, self.sound = sim, art, sound
         economy = sim.economy
         self.seen_earned = economy.earned
         self.seen_goals = len(sim.progress.done)
         self.toasts: list[list] = []           # [text, seconds left]
-        left, bottom = INTERNAL_SIZE[0] - MARGIN - WIDTH, INTERNAL_SIZE[1] - MARGIN
-        self.sell_button = Button((left, bottom - 32), (WIDTH, 15), "Sell all", sim.sell_all,
+        self.sell_button = Button((0, 0), (WIDTH, 15), "Sell all", self._sell_all,
                                   lambda: sim.can_sell and bool(economy.for_sale()),
                                   tip="Sell everything your\nbuildings do not need")
-        self.auto_button = Button((left, bottom - 15), (WIDTH, 15),
+        self.auto_button = Button((0, 0), (WIDTH, 15),
                                   lambda: f"Auto-sell {'on' if economy.auto_sell else 'off'}",
                                   self._toggle_auto, active=lambda: economy.auto_sell,
                                   tip="Market stalls sell a few\nitems every few seconds")
+        self.resize(INTERNAL_SIZE)
+
+    def resize(self, size: tuple[int, int]) -> None:
+        self.rect.size = size
+        left, bottom = size[0] - MARGIN - WIDTH, size[1] - MARGIN
+        self.sell_button.offset = left, bottom - 32
+        self.auto_button.offset = left, bottom - 15
         self._shown = None
         self.refresh()
 
+    def catch_up(self) -> None:
+        """Do not announce what happened until now."""
+        self.seen_earned = self.sim.economy.earned
+        self.seen_goals = len(self.sim.progress.done)
+
+    def _sell_all(self) -> None:
+        self.sim.sell_all()
+        self.sim.progress.add("sell_buttons")
+
     def _toggle_auto(self) -> None:
+        self.sim.progress.add("sell_buttons")
         self.sim.economy.auto_sell = not self.sim.economy.auto_sell
 
     def refresh(self) -> None:
@@ -44,7 +63,7 @@ class Hud(Container):
         if kinds == self._shown:
             return
         self._shown = kinds
-        self.panel = Panel((INTERNAL_SIZE[0] - MARGIN - WIDTH, MARGIN),
+        self.panel = Panel((self.rect.width - MARGIN - WIDTH, MARGIN),
                            (WIDTH, 8 + ROW * (1 + len(kinds))))
         rows = [Icon((6, 4), (WIDTH - 12, ROW), self._left(self.art.coin),
                      tip=lambda: f"Gold\nCozy bonus: +{self.sim.coziness}% on prices"),
@@ -81,9 +100,11 @@ class Hud(Container):
         if gained > 0:
             self.seen_earned = self.sim.economy.earned
             self.say(f"+{gained} gold")
+            self.sound("coin")
         for goal_id in self.sim.progress.done[self.seen_goals:]:
             goal = self.sim.progress.achievements[goal_id]
             self.say(f"Goal reached: {goal.name}", GOAL_SECONDS)
+            self.sound("goal")
         self.seen_goals = len(self.sim.progress.done)
         self.refresh()
 

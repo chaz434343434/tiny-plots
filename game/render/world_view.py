@@ -46,6 +46,7 @@ class WorldView:
         self._joints: dict[str, StackSprite] = {}      # building id -> its variant
         self._joints_version = -1
         self.seconds = 0.0                     # drives wind and water
+        self.still = False         # reduced motion: no wind or ripples
         self.sun: tuple[float, float] | None = NOON    # shadow shear, None at night
         # Both looks of everything on the ground: [locked, owned].
         self.grass = [self._looks(f"grass_{i}", GROUND_BLEED) for i in range(4)]
@@ -129,6 +130,8 @@ class WorldView:
 
     def wind(self, x: float, y: float, reach: int = 1) -> int:
         """How far tops lean right now. Gusts travel across the land."""
+        if self.still:
+            return 0
         gust = 0.55 + 0.45 * math.sin(self.seconds * 0.4 - x * 0.006)
         return round(reach * gust * math.sin(self.seconds * 1.7 - x * 0.03 - y * 0.017))
 
@@ -191,7 +194,7 @@ class WorldView:
                 if tuft:
                     looks, dx, dy = tuft
                     renderer.add(looks[owned], x + dx, y + dy, lift=lift, lean=self.wind(x, y))
-        wave = int(self.seconds * 5) % WAVES
+        wave = 0 if self.still else int(self.seconds * 5) % WAVES
         for building in world.buildings.values():
             w, h = building.type.size
             x, y = (building.x + w / 2) * TILE, (building.y + h / 2) * TILE

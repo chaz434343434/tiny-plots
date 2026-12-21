@@ -10,6 +10,8 @@ ACHIEVEMENTS_FILE = Path(__file__).resolve().parents[2] / "data" / "achievements
 # Everything data/achievements.json may use as a counter.
 COUNTERS = ("harvested", "weeds_pulled", "gold_earned", "land_bought", "crops_unlocked",
             "decorations_placed", "fellas_owned", "products_made")
+# Only for the tutorial in data/hints.json.
+HINT_COUNTERS = ("plots_marked", "jobs_changed", "sell_buttons")
 
 
 @dataclass(frozen=True)
@@ -40,7 +42,7 @@ class Progression:
         self.set(counter, self.counters[counter] + n)
 
     def set(self, counter: str, value: int) -> None:
-        if counter not in COUNTERS:
+        if counter not in COUNTERS + HINT_COUNTERS:
             raise KeyError(counter)
         if value == self.counters[counter]:
             return

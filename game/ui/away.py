@@ -3,7 +3,6 @@
 from game.core.offline import Summary
 from game.core.sim import Simulation
 from game.render.palette import LEAF, WOOD
-from game.render.viewport import INTERNAL_SIZE
 from game.ui.art import UiArt
 from game.ui.widgets import Button, Icon, Label, Panel
 
@@ -48,8 +47,5 @@ class AwayPanel(Panel):
         y += ROW * max(1, -(-len(items) // COLUMNS)) + 6
         rows.append(Button(((WIDTH - 80) // 2, y), (80, 16), "Welcome back", on_close))
         height = y + 16 + self.PAD
-        screen_w, screen_h = INTERNAL_SIZE
-        super().__init__(((screen_w - WIDTH) // 2, (screen_h - height) // 2), (WIDTH, height),
-                         "While you were away", on_close)
+        super().__init__((0, 0), (WIDTH, height), "While you were away", on_close)
         self.set_children(rows)
-        self.place(0, 0)

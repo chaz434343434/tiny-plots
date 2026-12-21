@@ -27,3 +27,19 @@ def present(internal: pygame.Surface, target: pygame.Surface, bar_color) -> None
     scale, rect = fit(target.get_size())
     target.fill(bar_color)
     target.blit(pygame.transform.scale_by(internal, scale), rect)
+
+
+def ui_layout(window_size: tuple[int, int], smaller: int = 0) -> tuple[int, tuple[int, int]]:
+    """Scale and size of the surface for the menus. They cover the same part of the window
+    as the world, drawn `smaller` whole steps smaller when the window has room for that."""
+    big, _ = fit(window_size)
+    scale = max(1, big - smaller)
+    return scale, (INTERNAL_SIZE[0] * big // scale, INTERNAL_SIZE[1] * big // scale)
+
+
+def window_to_ui(pos: tuple[int, int], window_size: tuple[int, int], smaller: int = 0):
+    """Turn a window position into a menu pixel, or None on the borders."""
+    _, rect = fit(window_size)
+    scale, size = ui_layout(window_size, smaller)
+    x, y = (pos[0] - rect.x) // scale, (pos[1] - rect.y) // scale
+    return (x, y) if 0 <= x < size[0] and 0 <= y < size[1] else None

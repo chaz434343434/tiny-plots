@@ -166,6 +166,43 @@ class Checkbox(Widget):
         return True
 
 
+class Slider(Widget):
+    """Drag to pick a share from 0 to 1, in steps of 5%."""
+
+    clickable = True
+    KNOB = 6
+
+    def __init__(self, offset: Pos, size: tuple[int, int], get: Callable[[], float],
+                 change: Callable[[float], object], tip: Text = ""):
+        super().__init__(offset, size, tip)
+        self.get, self.change = get, change
+        self._held = False
+
+    def draw(self, surface, skin, mouse) -> None:
+        line = pygame.Rect(self.rect.x, self.rect.centery - 2, self.rect.width, 4)
+        pygame.draw.rect(surface, WOOD[2], line)
+        x = self.rect.x + round(self.get() * (self.rect.width - self.KNOB))
+        pygame.draw.rect(surface, WOOD[1], (line.x, line.y, x - line.x, 4))
+        pygame.draw.rect(surface, WOOD[0], (x, self.rect.y, self.KNOB, self.rect.height),
+                         border_radius=2)
+
+    def click(self, pos) -> bool:
+        if not self.rect.collidepoint(pos):
+            return False
+        self._held = True
+        self.drag(pos)
+        return True
+
+    def drag(self, pos) -> None:
+        if self._held:
+            room = self.rect.width - self.KNOB
+            share = max(0.0, min(1.0, (pos[0] - self.rect.x - self.KNOB / 2) / room))
+            self.change(round(share * 20) / 20)
+
+    def release(self) -> None:
+        self._held = False
+
+
 class Container(Widget):
     def __init__(self, offset: Pos, size: tuple[int, int], children: list[Widget], tip: Text = ""):
         super().__init__(offset, size, tip)
@@ -365,6 +402,8 @@ class Panel(Container):
     """A framed window. Swallows every click inside it."""
 
     PAD = 7
+    pauses = False             # as a popup: the farm stands still while it is open
+    is_title = False
 
     def __init__(self, offset: Pos, size: tuple[int, int], title: Text = "",
                  on_close: Callable[[], object] | None = None):
@@ -391,6 +430,11 @@ class Panel(Container):
     def wheel(self, pos, steps) -> bool:
         super().wheel(pos, steps)
         return self.rect.collidepoint(pos)
+
+    def center(self, size: tuple[int, int]) -> None:
+        """Move to the middle of a screen of this size."""
+        self.offset = (size[0] - self.rect.width) // 2, (size[1] - self.rect.height) // 2
+        self.place(0, 0)
 
     def refresh(self) -> None:
         """Rebuild whatever changed. Called every frame while the panel is open."""
