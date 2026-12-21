@@ -1,0 +1,76 @@
+"""Draws the land: ground tiles, grass tufts, fog on locked tiles, hover marker."""
+
+import math
+import random
+
+from game.core.tile import Tile
+from game.core.world import World
+from game.render.camera import Camera
+from game.render.palette import FOG
+from game.render.renderer import GROUND, MARKS, Renderer
+from game.render.stack import StackSprite
+from game.render.viewport import INTERNAL_SIZE
+
+TILE = 16                  # world units per tile
+TUFT_CHANCE = 0.22
+TUFTS = ("tuft_a", "tuft_b", "tuft_c")
+
+
+class WorldView:
+    def __init__(self, world: World):
+        self.world = world
+        # Both looks of everything on the ground: [locked, owned].
+        self.grass = [self._looks(f"grass_{i}") for i in range(4)]
+        tufts = [self._looks(name) for name in TUFTS]
+        self.cursors = [StackSprite.load("cursor_locked"), StackSprite.load("cursor")]
+
+        # Decoration comes from the world seed, so a farm always looks the same.
+        rng = random.Random(world.seed)
+        self.ground = []
+        self.tufts = {}
+        for tile in world.tiles:
+            checker = (tile.x + tile.y) % 2
+            self.ground.append(self.grass[checker * 2 + (rng.random() < 0.3)])
+            if rng.random() < TUFT_CHANCE:
+                self.tufts[tile.x, tile.y] = (rng.choice(tufts), rng.randint(3, 13),
+                                              rng.randint(4, 13))
+
+    @staticmethod
+    def _looks(name: str) -> tuple[StackSprite, StackSprite]:
+        sprite = StackSprite.load(name)
+        return sprite.tinted(FOG), sprite
+
+    @property
+    def bounds(self) -> tuple[int, int]:
+        return self.world.width * TILE, self.world.height * TILE
+
+    def tile_at(self, camera: Camera, screen_pos: tuple[int, int] | None) -> Tile | None:
+        """The tile under a point on the internal surface."""
+        if screen_pos is None:
+            return None
+        wx, wy = camera.screen_to_world(*screen_pos)
+        return self.world.get(math.floor(wx / TILE), math.floor(wy / TILE))
+
+    def visible_range(self, camera: Camera) -> tuple[range, range]:
+        """Tile columns and rows on screen, plus a margin for tall things below."""
+        left, top = camera.screen_to_world(0, 0)
+        right, bottom = camera.screen_to_world(*INTERNAL_SIZE)
+        return (range(max(0, int(left // TILE)), min(self.world.width, int(right // TILE) + 1)),
+                range(max(0, int(top // TILE)), min(self.world.height, int(bottom // TILE) + 2)))
+
+    def queue(self, renderer: Renderer, hovered: Tile | None = None) -> None:
+        world, half = self.world, TILE // 2
+        columns, rows = self.visible_range(renderer.camera)
+        for ty in rows:
+            for tx in columns:
+                index = ty * world.width + tx
+                owned = world.tiles[index].owned
+                x, y = tx * TILE, ty * TILE
+                renderer.add(self.ground[index][owned], x + half, y + half, layer=GROUND)
+                tuft = self.tufts.get((tx, ty))
+                if tuft:
+                    looks, dx, dy = tuft
+                    renderer.add(looks[owned], x + dx, y + dy)
+        if hovered is not None:
+            renderer.add(self.cursors[hovered.owned], hovered.x * TILE + half,
+                         hovered.y * TILE + half, layer=MARKS)

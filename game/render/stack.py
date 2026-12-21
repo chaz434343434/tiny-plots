@@ -43,6 +43,13 @@ class StackSprite:
         return cls([pygame.image.load(p) for p in paths],
                    info.get("layer_height", 1), info.get("pivot"))
 
+    def tinted(self, color) -> "StackSprite":
+        """A copy with every slice multiplied by a color (alpha is kept)."""
+        slices = [piece.copy() for piece in self.slices]
+        for piece in slices:
+            piece.fill(color, special_flags=pygame.BLEND_RGB_MULT)
+        return StackSprite(slices, self.layer_height, self.pivot)
+
     def bake(self, angle: float = 0, zoom: int = 1) -> tuple[pygame.Surface, int, int]:
         """Return (image, pivot_x, pivot_y) for this view, building it on first use."""
         key = (angle_index(angle), zoom)

@@ -9,12 +9,13 @@ os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 import pygame
 
 from game.core.clock import NS_PER_SECOND, FixedClock
+from game.core.world import World
 from game.render.camera import PAN_SPEED, Camera
-from game.render.debug_scene import DebugScene
-from game.render.palette import CREAM, GRASS, INK
+from game.render.palette import CREAM, INK, VOID
 from game.render.renderer import Renderer
 from game.render.stack import StackSprite
-from game.render.viewport import INTERNAL_SIZE, fit, present
+from game.render.viewport import INTERNAL_SIZE, fit, present, window_to_internal
+from game.render.world_view import WorldView
 
 TITLE = "Tiny Plots"
 WINDOW_SIZE = (1280, 720)
@@ -49,9 +50,11 @@ class App:
         self.internal = pygame.Surface(INTERNAL_SIZE)
         self.font = pygame.font.Font(None, 16)
         self.clock = FixedClock()
-        self.camera = Camera(zoom=2)
+        self.world = World()
+        self.view = WorldView(self.world)
+        self.camera = Camera(self.view.bounds[0] / 2, self.view.bounds[1] / 2, zoom=2)
         self.renderer = Renderer(self.camera)
-        self.scene = DebugScene()
+        self.hovered = None        # the Tile under the mouse, if any
         self.draw_ms = 0.0
         self.max_fps = max_fps
         self.show_debug = False
@@ -66,10 +69,16 @@ class App:
         elif event.type == pygame.KEYDOWN and event.key in ZOOM_KEYS:
             self.camera.step_zoom(ZOOM_KEYS[event.key])
         elif event.type == pygame.MOUSEWHEEL:
-            self.scene.turn_cube(event.y)
+            self.camera.step_zoom(event.y, self.mouse_pos())
         elif event.type == pygame.MOUSEMOTION and event.buttons[1]:
             scale, _ = fit(self.window.size)
             self.camera.pan(-event.rel[0] / scale, -event.rel[1] / scale)
+
+    def mouse_pos(self) -> tuple[int, int] | None:
+        """Mouse position on the internal surface, or None when it is elsewhere."""
+        if not pygame.mouse.get_focused():
+            return None
+        return window_to_internal(pygame.mouse.get_pos(), self.window.size)
 
     def pan_with_keys(self, seconds: float) -> None:
         keys = pygame.key.get_pressed()
@@ -80,13 +89,13 @@ class App:
             self.camera.pan(move.x, move.y)
 
     def tick(self) -> None:
-        """One 20 Hz logic step. The world updates here from Phase 3 on."""
+        """One 20 Hz logic step. Crops and fellas will update here."""
 
     def draw(self, alpha: float) -> None:
         """Draw one frame. `alpha` blends moving things between two ticks."""
         start = time.perf_counter()
-        self.internal.fill(GRASS[2])
-        self.scene.queue(self.renderer)
+        self.internal.fill(VOID)
+        self.view.queue(self.renderer, self.hovered)
         self.renderer.flush(self.internal)
         self.draw_ms += ((time.perf_counter() - start) * 1000 - self.draw_ms) * 0.05
         if self.show_debug:
@@ -98,6 +107,10 @@ class App:
                 f"Sprites {self.renderer.drawn}  draw {self.draw_ms:.2f} ms",
                 f"Bake cache {self.cache_rate():.2f}% hits, {StackSprite.misses} baked",
             )
+            tile = self.hovered
+            if tile:
+                state = "owned" if tile.owned else "locked"
+                lines += (f"Tile {tile.x},{tile.y}  {tile.ground_type}, {state}",)
             for i, line in enumerate(lines):
                 self.internal.blit(self.font.render(line, False, CREAM, INK), (4, 4 + i * 12))
 
@@ -117,6 +130,8 @@ class App:
             now = time.perf_counter_ns()
             ticks = self.clock.advance(now - last)
             self.pan_with_keys((now - last) / NS_PER_SECOND)
+            self.camera.clamp(self.view.bounds)
+            self.hovered = self.view.tile_at(self.camera, self.mouse_pos())
             last = now
             for _ in range(ticks):
                 self.tick()

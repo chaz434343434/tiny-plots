@@ -14,6 +14,14 @@ def fit(window_size: tuple[int, int]) -> tuple[int, pygame.Rect]:
     return scale, pygame.Rect((ww - w) // 2, (wh - h) // 2, w, h)
 
 
+def window_to_internal(pos: tuple[int, int], window_size: tuple[int, int]):
+    """Turn a window position into an internal pixel, or None on the borders."""
+    scale, rect = fit(window_size)
+    if not rect.collidepoint(pos):
+        return None
+    return (pos[0] - rect.x) // scale, (pos[1] - rect.y) // scale
+
+
 def present(internal: pygame.Surface, target: pygame.Surface, bar_color) -> None:
     """Draw the internal surface on the window with nearest-neighbor scaling."""
     scale, rect = fit(target.get_size())

@@ -34,6 +34,20 @@ class Camera:
         self.x += dx / self.zoom
         self.y += dy / (self.zoom * TILT)
 
-    def step_zoom(self, steps: int) -> None:
+    def clamp(self, bounds: tuple[float, float]) -> None:
+        """Keep the middle of the view inside a world of this size."""
+        self.x = max(0, min(bounds[0], self.x))
+        self.y = max(0, min(bounds[1], self.y))
+
+    def step_zoom(self, steps: int, around: tuple[int, int] | None = None) -> None:
+        """Zoom in or out, keeping the world point under `around` in place."""
         i = ZOOMS.index(self.zoom) + steps
-        self.zoom = ZOOMS[max(0, min(len(ZOOMS) - 1, i))]
+        zoom = ZOOMS[max(0, min(len(ZOOMS) - 1, i))]
+        if around is None:
+            self.zoom = zoom
+            return
+        before = self.screen_to_world(*around)
+        self.zoom = zoom
+        after = self.screen_to_world(*around)
+        self.x += before[0] - after[0]
+        self.y += before[1] - after[1]

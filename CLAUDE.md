@@ -16,6 +16,7 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
 
 ## Status
 - Phase 1 done (window, scaling, clock, F3 overlay).
-- Phase 2 done (stacks, baking, depth-sorted renderer, camera, debug scene in
-  game/render/debug_scene.py, which Phase 3 replaces with the real world).
-- Next: Phase 3, only when the user asks.
+- Phase 2 done (stacks, baking, depth-sorted renderer, camera).
+- Phase 3 done (Tile/World in game/core, game/render/world_view.py draws ground, fog and hover).
+  Skipped: the optional per-tile terrace heights.
+- Next: Phase 4, only when the user asks.

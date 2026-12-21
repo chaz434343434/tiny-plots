@@ -15,7 +15,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from game.render.palette import BLUE, CLAY, INK, LEAF, SKIN, SOIL, STRAW, WOOD
+from game.render.palette import BLUE, CLAY, CREAM, GRASS, INK, LEAF, MEADOW, SKIN, SOIL, STRAW, WOOD
 
 SIZE = 16
 
@@ -101,7 +101,49 @@ def make_plot():
     return [box(0, SOIL[0], SOIL[0]), box(0, SOIL[1], SOIL[1]), top]
 
 
-STACKS = {"cube": make_cube, "tree": make_tree, "fella": make_fella, "plot": make_plot}
+def make_grass(index: int):
+    """Ground tile: indexes 0-1 are one checker shade, 2-3 the other; odd ones are speckled."""
+    rng = random.Random(f"grass{index}")
+    img = Image.new("RGBA", (SIZE, SIZE), MEADOW[index // 2])
+    if index % 2:
+        for _ in range(4):
+            x, y = rng.randrange(1, SIZE - 2), rng.randrange(1, SIZE - 2)
+            color = rng.choice((GRASS[1], GRASS[3]))
+            img.putpixel((x, y), color)
+            img.putpixel((x + 1, y), color)
+    return [img]
+
+
+def make_tuft(blades, flower=None):
+    """A few grass blades: (x, y, height) each, up to three slices tall."""
+    slices = [new_slice() for _ in range(max(height for _, _, height in blades))]
+    for x, y, height in blades:
+        for z in range(height):
+            tip = z == height - 1
+            slices[z].putpixel((x, y), (flower or GRASS[3]) if tip else GRASS[min(z, 1)])
+    return slices
+
+
+def make_cursor(color):
+    """Corner brackets around a tile."""
+    img = new_slice()
+    last = SIZE - 1
+    for i in range(5):
+        for x, y in ((i, 0), (0, i)):
+            for px, py in ((x, y), (last - x, y), (x, last - y), (last - x, last - y)):
+                img.putpixel((px, py), color)
+    return [img]
+
+
+STACKS = {
+    "cube": make_cube, "tree": make_tree, "fella": make_fella, "plot": make_plot,
+    **{f"grass_{i}": (lambda i=i: make_grass(i)) for i in range(4)},
+    "tuft_a": lambda: make_tuft([(6, 8, 2), (8, 8, 3), (9, 9, 2)]),
+    "tuft_b": lambda: make_tuft([(7, 8, 2), (9, 8, 1)]),
+    "tuft_c": lambda: make_tuft([(6, 9, 2), (8, 7, 3), (10, 9, 2)], flower=CREAM),
+    "cursor": lambda: make_cursor(CREAM),
+    "cursor_locked": lambda: make_cursor(CLAY[1]),
+}
 
 
 def write_stack(out_dir: Path, name: str, slices) -> None:

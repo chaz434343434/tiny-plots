@@ -1,0 +1,46 @@
+"""The grid of tiles and the rules about what fits where."""
+
+from game.core.tile import Tile
+
+WORLD_SIZE = (40, 40)
+START_SIZE = 6
+
+
+class World:
+    def __init__(self, width: int = WORLD_SIZE[0], height: int = WORLD_SIZE[1],
+                 start_size: int = START_SIZE, seed: int = 1):
+        if width <= 0 or height <= 0:
+            raise ValueError("world size must be positive")
+        self.width, self.height, self.seed = width, height, seed
+        self.tiles = [Tile(x, y) for y in range(height) for x in range(width)]
+        left, top = (width - start_size) // 2, (height - start_size) // 2
+        for tile in self.tiles:
+            tile.owned = (left <= tile.x < left + start_size
+                          and top <= tile.y < top + start_size)
+
+    def in_bounds(self, x: int, y: int) -> bool:
+        return 0 <= x < self.width and 0 <= y < self.height
+
+    def get(self, x: int, y: int) -> Tile | None:
+        """The tile at (x, y), or None outside the world."""
+        return self.tiles[y * self.width + x] if self.in_bounds(x, y) else None
+
+    def neighbors(self, x: int, y: int) -> list[Tile]:
+        """The up to four tiles that share an edge with (x, y)."""
+        around = (self.get(x, y - 1), self.get(x + 1, y), self.get(x, y + 1), self.get(x - 1, y))
+        return [tile for tile in around if tile is not None]
+
+    def is_walkable(self, x: int, y: int) -> bool:
+        """Fellas stay on owned land and walk around buildings, but may cross crops."""
+        tile = self.get(x, y)
+        return tile is not None and tile.owned and tile.occupant is None
+
+    def can_place(self, x: int, y: int, width: int = 1, height: int = 1) -> bool:
+        """Whether something this big fits with its top-left corner at (x, y)."""
+        for ty in range(y, y + height):
+            for tx in range(x, x + width):
+                tile = self.get(tx, ty)
+                if (tile is None or not tile.owned or tile.occupant is not None
+                        or tile.crop is not None):
+                    return False
+        return True

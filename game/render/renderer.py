@@ -7,7 +7,7 @@ import pygame
 from game.render.camera import Camera
 from game.render.stack import StackSprite
 
-GROUND, OBJECTS = 0, 1     # flat ground pieces always go under standing objects
+GROUND, MARKS, OBJECTS = range(3)     # flat ground, then markers on it, then standing things
 
 _depth = itemgetter(0, 1, 2)
 
