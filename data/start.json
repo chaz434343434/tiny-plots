@@ -1,5 +1,5 @@
 {
-  "gold": 0,
+  "gold": 20,
   "buildings": [
     {"type": "crate", "at": [1, 0]},
     {"type": "market_stall", "at": [3, 0]}

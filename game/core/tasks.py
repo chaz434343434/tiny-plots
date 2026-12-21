@@ -1,5 +1,6 @@
 """Farm jobs and the board that hands them out."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 
@@ -38,8 +39,9 @@ class Task:
 class TaskBoard:
     """Open jobs. A claim covers the whole tile, so two fellas never share one."""
 
-    def __init__(self, world: World):
+    def __init__(self, world: World, can_afford_seed: Callable[[str], bool] = lambda crop_id: True):
         self.world = world
+        self.can_afford_seed = can_afford_seed
         self.tasks: dict[Task, None] = {}                  # an ordered set
         self.claims: dict[tuple[int, int], tuple[Task, int]] = {}    # cell -> (task, fella id)
 
@@ -54,7 +56,8 @@ class TaskBoard:
         if task.type is TaskType.CARRY:
             return task.cell in self.world.piles and bool(self.world.storages())
         if task.type is TaskType.PLANT:
-            return tile.planned is not None and self.world.can_plant(task.x, task.y)
+            return (tile.planned is not None and self.world.can_plant(task.x, task.y)
+                    and self.can_afford_seed(tile.planned))
         crop = tile.crop
         if crop is None:
             return False

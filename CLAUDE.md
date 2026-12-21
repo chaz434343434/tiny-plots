@@ -31,6 +31,12 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   Harvest -> fella.carrying -> storage via Task(CARRY, deliver=True), or a pile in World.piles when
   it cannot be delivered. Place buildings with World.add_building / remove_building.
   game/ui/hud.py shows gold, stock and the sell buttons, and gets clicks before the world.
-  seed_cost and building cost are not charged yet (Phase 7 shop / seed picker).
-  Left/right click plot marking and the help text in app.py are temporary until the Phase 7 UI.
-- Next: Phase 7, only when the user asks.
+- Phase 7 done. Player actions live in Simulation (build, move_building, demolish, buy_land,
+  unlock_crop) with a why_not_* twin that returns the reason as text for the UI.
+  game/ui: font.py (pixel font), widgets.py (kit), tools.py (what a world click does),
+  root.py (GameUi: HUD, toolbar, menus, tooltips), seed_menu, build_menu, fella_menu, shop.
+  Seeds cost gold when planted; starter crops are planted even when broke, so no soft-lock.
+  data/shop.json has the (still flat) land price and the refund share; data/decorations.json the
+  decorations, which are building types with decoration=True.
+  Every clickable widget must show up in hit_boxes(): tests/test_ui.py checks for overlaps.
+- Next: Phase 8, only when the user asks.

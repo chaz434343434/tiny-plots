@@ -7,7 +7,7 @@ from game.core.economy import Item
 from game.core.tile import Tile
 from game.core.world import World
 from game.render.camera import Camera
-from game.render.palette import FOG, WET
+from game.render.palette import FOG, GHOST_BAD, GHOST_OK, WET
 from game.render.renderer import GROUND, MARKS, Renderer
 from game.render.stack import StackSprite
 from game.render.viewport import INTERNAL_SIZE
@@ -36,6 +36,8 @@ class WorldView:
         tufts = [self._looks(name) for name in TUFTS]
         self.cursors = [StackSprite.load("cursor_locked"), StackSprite.load("cursor")]
 
+        self.ghosts = {(kind, ok): sprite.tinted(GHOST_OK if ok else GHOST_BAD)
+                       for kind, sprite in self.buildings.items() for ok in (False, True)}
         plot = StackSprite.load("plot")
         self.soil = (plot, plot.tinted(WET))               # [dry, wet]
         self.weeds = StackSprite.load("weeds")
@@ -76,7 +78,10 @@ class WorldView:
         return (range(max(0, int(left // TILE)), min(self.world.width, int(right // TILE) + 1)),
                 range(max(0, int(top // TILE)), min(self.world.height, int(bottom // TILE) + 2)))
 
-    def queue(self, renderer: Renderer, hovered: Tile | None = None) -> None:
+    def queue(self, renderer: Renderer, hovered: Tile | None = None, ok: bool | None = None,
+              ghost: str | None = None) -> None:
+        """`ok` picks the marker color (by default: owned or not). `ghost` is a building
+        type to preview at the hovered tile."""
         world, half = self.world, TILE // 2
         columns, rows = self.visible_range(renderer.camera)
         for ty in rows:
@@ -109,5 +114,12 @@ class WorldView:
                 renderer.add(self.item_sprites[item_id], tx * TILE + half + dx,
                              ty * TILE + half + 4 + dy + lift, lift=lift)
         if hovered is not None:
-            renderer.add(self.cursors[hovered.owned], hovered.x * TILE + half,
-                         hovered.y * TILE + half, layer=MARKS)
+            ok = hovered.owned if ok is None else ok
+            w, h = world.building_types[ghost].size if ghost else (1, 1)
+            for dy in range(h):
+                for dx in range(w):
+                    renderer.add(self.cursors[ok], (hovered.x + dx) * TILE + half,
+                                 (hovered.y + dy) * TILE + half, layer=MARKS)
+            if ghost:
+                renderer.add(self.ghosts[ghost, ok], (hovered.x + w / 2) * TILE,
+                             (hovered.y + h / 2) * TILE + 0.05)

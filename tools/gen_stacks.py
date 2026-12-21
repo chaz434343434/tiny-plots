@@ -15,7 +15,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from game.core.buildings import load_buildings
+from game.core.buildings import load_all_building_types
 from game.core.crop import load_crops
 from game.core.economy import load_items
 from game.render.palette import BLUE, CLAY, CREAM, GRASS, INK, LEAF, MEADOW, ORANGE, PLUM, RED, SKIN, SOIL, STRAW, WOOD
@@ -420,7 +420,47 @@ def bld_market_stall(v) -> None:
             v.put(x, 14, 12, CREAM if (x - 1) // 5 % 2 else CLAY[1])
 
 
-BUILDING_ART = {"crate": bld_crate, "market_stall": bld_market_stall}
+def deco_hedge(v) -> None:
+    rng = random.Random("hedge")
+    for z in range(9):
+        inset = 1 if z in (0, 8) else 0
+        for y in range(1 + inset, 15 - inset):
+            for x in range(inset, 16 - inset):
+                shade = (1 if y == 14 - inset else 2) + (z > 6) + rng.choice((-1, 0, 0, 0))
+                v.put(x, y, z, LEAF[max(0, min(3, shade - (z < 3)))])
+
+
+def deco_flowerbed(v) -> None:
+    v.block(1, 2, 0, 14, 12, 2, WOOD[1])
+    v.block(1, 2, 2, 14, 12, 1, WOOD[2])
+    v.block(2, 3, 2, 12, 10, 1, SOIL[0])
+    colors = (RED, CREAM, STRAW[2], PLUM[1], ORANGE)
+    rng = random.Random("flowers")
+    for y in (4, 7, 10):
+        for x in (3, 6, 9, 12):
+            height = rng.randint(2, 4)
+            for z in range(height):
+                v.put(x, y, 3 + z, LEAF[1])
+            color = rng.choice(colors)
+            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1)):
+                v.put(x + dx, y + dy, 3 + height, color)
+            v.put(x, y, 4 + height, STRAW[2] if color != STRAW[2] else CREAM)
+
+
+def deco_lantern(v) -> None:
+    v.block(6, 6, 0, 4, 4, 2, WOOD[0])
+    v.block(7, 7, 2, 2, 2, 9, WOOD[1])
+    v.block(5, 5, 11, 6, 6, 1, WOOD[0])
+    v.block(6, 6, 12, 4, 4, 4, STRAW[2])
+    for z in range(12, 16):
+        for x, y in ((5, 5), (10, 5), (5, 10), (10, 10)):
+            v.put(x, y, z, WOOD[0])
+    v.block(4, 4, 16, 8, 8, 1, WOOD[0])
+    v.block(6, 6, 17, 4, 4, 1, WOOD[1])
+
+
+BUILDING_ART = {"crate": bld_crate, "market_stall": bld_market_stall, "hedge": deco_hedge,
+                "flowerbed": deco_flowerbed, "lantern": deco_lantern}
 
 
 def bld_plain(v) -> None:
@@ -444,7 +484,7 @@ STACKS = {
     **{f"{crop.stack}_{i}": (lambda c=crop, i=i: make_crop(c.id, i, c.stages))
        for crop in load_crops().values() for i in range(crop.stages)},
     **{item.stack: (lambda i=item: make_item(i.id)) for item in load_items(load_crops()).values()},
-    **{kind.stack: (lambda k=kind: make_building(k)) for kind in load_buildings().values()},
+    **{kind.stack: (lambda k=kind: make_building(k)) for kind in load_all_building_types().values()},
     "cursor": lambda: make_cursor(CREAM),
     "cursor_locked": lambda: make_cursor(CLAY[1]),
 }
@@ -481,6 +521,66 @@ def make_icon(rows) -> Image.Image:
     return img
 
 
+# Menu art. Boxes are 12x12 and get stretched with 4 px corners (9-slice).
+
+def frame(border, fill, shine=None) -> Image.Image:
+    img = Image.new("RGBA", (12, 12), fill)
+    for i in range(12):
+        for x, y in ((i, 0), (i, 11), (0, i), (11, i)):
+            img.putpixel((x, y), border)
+    if shine:
+        for i in range(1, 11):
+            img.putpixel((i, 1), shine)
+    for x, y in ((0, 0), (11, 0), (0, 11), (11, 11)):
+        img.putpixel((x, y), (0, 0, 0, 0))
+    return img
+
+
+def panel_image() -> Image.Image:
+    img = frame(WOOD[0], CREAM)
+    for i in range(1, 11):
+        for x, y in ((i, 1), (i, 10), (1, i), (10, i)):
+            img.putpixel((x, y), WOOD[2])
+    for i in range(2, 10):
+        for x, y in ((i, 2), (2, i)):
+            img.putpixel((x, y), SKIN[2])
+    return img
+
+
+def symbol(rows, colors) -> Image.Image:
+    img = Image.new("RGBA", (len(rows[0]), len(rows)))
+    for y, row in enumerate(rows):
+        for x, letter in enumerate(row):
+            if letter != ".":
+                img.putpixel((x, y), colors[letter])
+    return img
+
+
+def ui_images() -> dict[str, Image.Image]:
+    box = ["KKKKKKKKKKK", *["KCCCCCCCCCK"] * 9, "KKKKKKKKKKK"]
+    tick = [list(row) for row in box]
+    for x, y in ((2, 5), (3, 6), (4, 7), (5, 6), (6, 5), (7, 4), (8, 3)):
+        tick[y][x] = tick[y - 1][x] = "g"
+    colors = {"K": WOOD[0], "C": CREAM, "g": LEAF[1]}
+    up = ("...C...", "..CCC..", ".CCCCC.", "CCCCCCC")
+    return {
+        "panel": panel_image(),
+        "button": frame(WOOD[0], WOOD[1], WOOD[2]),
+        "button_hover": frame(WOOD[0], CLAY[0], CLAY[1]),
+        "button_on": frame(LEAF[0], LEAF[1], LEAF[2]),
+        "button_off": frame(WOOD[1], SOIL[1]),
+        "row": frame(SKIN[2], SKIN[2]),
+        "row_hover": frame(WOOD[2], STRAW[2]),
+        "row_on": frame(LEAF[1], LEAF[3]),
+        "check_off": symbol(box, colors),
+        "check_on": symbol(["".join(row) for row in tick], colors),
+        "arrow_up": symbol(up, colors),
+        "arrow_down": symbol(up[::-1], colors),
+        "close": symbol(("C...C", ".C.C.", "..C..", ".C.C.", "C...C"), colors),
+        "coin": symbol(COIN, ICON_COLORS),
+    }
+
+
 def write_stack(out_dir: Path, name: str, slices) -> None:
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -498,12 +598,8 @@ def main(out_dir: Path = ROOT / "assets" / "stacks", ui_dir: Path | None = None)
     ui_dir.mkdir(parents=True, exist_ok=True)
     for name, rows in ICONS.items():
         make_icon(rows).save(ui_dir / f"{name}.png")
-    coin = Image.new("RGBA", (9, 9))
-    for y, row in enumerate(COIN):
-        for x, letter in enumerate(row):
-            if letter != ".":
-                coin.putpixel((x, y), ICON_COLORS[letter])
-    coin.save(ui_dir / "coin.png")
+    for name, img in ui_images().items():
+        img.save(ui_dir / f"{name}.png")
     for name, make in STACKS.items():
         slices = make()
         write_stack(out_dir, name, slices)

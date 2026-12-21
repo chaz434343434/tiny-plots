@@ -1,90 +1,92 @@
-"""Always-visible info: gold, stored items, sell buttons and gold toasts."""
+"""Always-visible info: gold, stored items, sell buttons and short messages."""
 
 import pygame
 
 from game.core.sim import Simulation
-from game.render.palette import CREAM, INK, LEAF, STRAW, WOOD
-from game.render.stack import ASSETS, StackSprite
+from game.render.palette import CREAM, INK, STRAW, WOOD
 from game.render.viewport import INTERNAL_SIZE
+from game.ui.art import UiArt
+from game.ui.widgets import Button, Container, Icon, Label, Panel
 
 MARGIN = 4
-ROW = 13
-PANEL_WIDTH = 76
-TOAST_SECONDS = 1.6
+ROW = 14
+WIDTH = 78
+TOAST_SECONDS = 1.8
 
 
-class Hud:
-    def __init__(self, sim: Simulation, font: pygame.font.Font, item_sprites: dict[str, StackSprite]):
-        self.sim, self.font = sim, font
-        self.coin = pygame.image.load(ASSETS / "ui" / "coin.png")
-        # HUD icons are the same stacks that lie on the ground.
-        self.icons = {item_id: sprite.bake()[0] for item_id, sprite in item_sprites.items()}
-        self.seen_earned = sim.economy.earned
+class Hud(Container):
+    def __init__(self, sim: Simulation, art: UiArt):
+        super().__init__((0, 0), INTERNAL_SIZE, [])
+        self.sim, self.art = sim, art
+        economy = sim.economy
+        self.seen_earned = economy.earned
         self.toasts: list[list] = []           # [text, seconds left]
-        right, bottom = INTERNAL_SIZE[0] - MARGIN, INTERNAL_SIZE[1] - MARGIN
-        self.sell_button = pygame.Rect(right - PANEL_WIDTH, bottom - 30, PANEL_WIDTH, 14)
-        self.auto_button = pygame.Rect(right - PANEL_WIDTH, bottom - 14, PANEL_WIDTH, 14)
+        left, bottom = INTERNAL_SIZE[0] - MARGIN - WIDTH, INTERNAL_SIZE[1] - MARGIN
+        self.sell_button = Button((left, bottom - 32), (WIDTH, 15), "Sell all", sim.sell_all,
+                                  lambda: sim.can_sell and economy.storage.total > 0,
+                                  tip="Sell everything in storage")
+        self.auto_button = Button((left, bottom - 15), (WIDTH, 15),
+                                  lambda: f"Auto-sell {'on' if economy.auto_sell else 'off'}",
+                                  self._toggle_auto, active=lambda: economy.auto_sell,
+                                  tip="Market stalls sell a few\nitems every few seconds")
+        self._shown = None
+        self.refresh()
 
-    @property
-    def panel(self) -> pygame.Rect:
-        rows = 1 + len(self.sim.economy.storage.items())
-        return pygame.Rect(INTERNAL_SIZE[0] - MARGIN - PANEL_WIDTH, MARGIN,
-                           PANEL_WIDTH, rows * ROW + 4)
+    def _toggle_auto(self) -> None:
+        self.sim.economy.auto_sell = not self.sim.economy.auto_sell
 
-    def contains(self, pos: tuple[int, int] | None) -> bool:
-        """Whether the HUD covers this point, so the world must ignore it."""
-        return pos is not None and any(
-            rect.collidepoint(pos) for rect in (self.panel, self.sell_button, self.auto_button))
+    def refresh(self) -> None:
+        """Rebuild the stock list when the kinds of stored items change."""
+        economy = self.sim.economy
+        kinds = [item_id for item_id, _ in economy.storage.items()]
+        if kinds == self._shown:
+            return
+        self._shown = kinds
+        self.panel = Panel((INTERNAL_SIZE[0] - MARGIN - WIDTH, MARGIN),
+                           (WIDTH, 8 + ROW * (1 + len(kinds))))
+        rows = [Icon((6, 4), (12, ROW), self.art.coin),
+                Label((0, 7), lambda: f"{economy.gold}", WOOD[0], right=WIDTH - 8)]
+        for i, item_id in enumerate(kinds, start=1):
+            item = economy.items[item_id]
+            rows += [Icon((6, 4 + i * ROW), (WIDTH - 12, ROW), self._left(self.art.items[item_id]),
+                          tip=f"{item.name}: sells for {item.price} gold"),
+                     Label((0, 7 + i * ROW), lambda k=item_id: f"{economy.storage[k]}", INK,
+                           right=WIDTH - 8)]
+        self.panel.set_children(rows)
+        self.children = [self.panel, self.sell_button, self.auto_button]
+        self.place(0, 0)
 
-    def click(self, pos: tuple[int, int] | None) -> bool:
-        """Handle a left click. Returns True if the HUD used it."""
-        if not self.contains(pos):
-            return False
-        if self.sell_button.collidepoint(pos):
-            self.sim.sell_all()
-        elif self.auto_button.collidepoint(pos):
-            self.sim.economy.auto_sell = not self.sim.economy.auto_sell
-        return True
+    @staticmethod
+    def _left(image: pygame.Surface) -> pygame.Surface:
+        """Pad an icon to the full row, so its tooltip covers the whole row."""
+        row = pygame.Surface((WIDTH - 12, max(ROW, image.get_height())), pygame.SRCALPHA)
+        row.blit(image, image.get_rect(center=(6, row.get_height() // 2)))
+        return row
+
+    def contains(self, pos) -> bool:
+        return any(child.rect.collidepoint(pos) for child in self.children)
+
+    def say(self, text: str) -> None:
+        self.toasts = [t for t in self.toasts if t[0] != text][-3:] + [[text, TOAST_SECONDS]]
 
     def update(self, seconds: float) -> None:
-        gained = self.sim.economy.earned - self.seen_earned
-        if gained > 0:
-            self.toasts.append([f"+{gained} gold", TOAST_SECONDS])
-            self.seen_earned = self.sim.economy.earned
         for toast in self.toasts:
             toast[1] -= seconds
-        self.toasts = [toast for toast in self.toasts if toast[1] > 0][-4:]
+        self.toasts = [toast for toast in self.toasts if toast[1] > 0]
+        gained = self.sim.economy.earned - self.seen_earned
+        if gained > 0:
+            self.seen_earned = self.sim.economy.earned
+            self.say(f"+{gained} gold")
+        self.refresh()
 
-    def draw(self, surface: pygame.Surface, mouse: tuple[int, int] | None) -> None:
-        economy, panel = self.sim.economy, self.panel
-        pygame.draw.rect(surface, INK, panel, border_radius=2)
-        self._row(surface, panel, 0, self.coin, f"{economy.gold}", STRAW[2])
-        for i, (item_id, n) in enumerate(economy.storage.items(), start=1):
-            self._row(surface, panel, i, self.icons[item_id], f"{n}", CREAM)
-
-        can_sell = self.sim.can_sell and economy.storage.total > 0
-        self._button(surface, self.sell_button, "Sell all", mouse, WOOD[1], can_sell)
-        state = "on" if economy.auto_sell else "off"
-        self._button(surface, self.auto_button, f"Auto-sell: {state}", mouse,
-                     LEAF[0] if economy.auto_sell else WOOD[0], True)
-
-        y = panel.bottom + 3
+    def draw(self, surface, skin, mouse) -> None:
+        super().draw(surface, skin, mouse)
+        y = self.panel.rect.bottom + 3
         for text, left in reversed(self.toasts):
-            image = self.font.render(text, False, STRAW[2], INK)
-            image.set_alpha(min(255, int(left / 0.5 * 255)))
-            surface.blit(image, (panel.right - image.get_width(), y))
-            y += 12
-
-    def _row(self, surface, panel, index, icon, text, color) -> None:
-        middle = panel.y + 2 + index * ROW + ROW // 2
-        surface.blit(icon, icon.get_rect(center=(panel.x + 10, middle)))
-        label = self.font.render(text, False, color)
-        surface.blit(label, (panel.right - 4 - label.get_width(),
-                             middle - label.get_height() // 2 + 1))
-
-    def _button(self, surface, rect, text, mouse, color, enabled) -> None:
-        hovered = enabled and mouse is not None and rect.collidepoint(mouse)
-        pygame.draw.rect(surface, color if enabled else INK, rect, border_radius=2)
-        pygame.draw.rect(surface, CREAM if hovered else INK, rect, 1, border_radius=2)
-        label = self.font.render(text, False, CREAM if enabled else WOOD[2])
-        surface.blit(label, label.get_rect(center=(rect.centerx, rect.centery + 1)))
+            image = skin.font.render(text, STRAW[2] if text.startswith("+") else CREAM)
+            box = pygame.Surface((image.get_width() + 6, 12))
+            box.fill(INK)
+            box.blit(image, (3, 2))
+            box.set_alpha(min(255, int(left / 0.5 * 255)))
+            surface.blit(box, (self.panel.rect.right - box.get_width(), y))
+            y += 14

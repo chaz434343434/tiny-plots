@@ -21,3 +21,5 @@ VOID = (52, 62, 72)        # beyond the edge of the world
 # Tints, multiplied into other colors.
 FOG = (118, 128, 158)      # locked land
 WET = (176, 170, 196)      # watered soil
+GHOST_OK = (150, 235, 150)     # building preview that fits
+GHOST_BAD = (245, 120, 120)    # ...and one that does not

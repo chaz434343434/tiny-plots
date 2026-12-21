@@ -1,8 +1,9 @@
 """The grid of tiles and the rules about what fits where."""
 
+from dataclasses import replace
 from random import Random
 
-from game.core.buildings import Building, BuildingType, load_buildings
+from game.core.buildings import Building, BuildingType, load_all_building_types
 from game.core.crop import Crop, CropType, load_crops
 from game.core.economy import Inventory
 from game.core.tile import Tile
@@ -21,7 +22,8 @@ class World:
         self.width, self.height, self.seed = width, height, seed
         self.rng = Random(seed)
         self.crops = load_crops() if crops is None else crops
-        self.building_types = load_buildings() if building_types is None else building_types
+        self.building_types = (load_all_building_types() if building_types is None
+                               else building_types)
         self.buildings: dict[str, Building] = {}
         self._next_building = 1
         self.piles: dict[tuple[int, int], Inventory] = {}    # items lying on the ground
@@ -51,13 +53,17 @@ class World:
         tile = self.get(x, y)
         return tile is not None and tile.owned and tile.occupant is None
 
-    def can_place(self, x: int, y: int, width: int = 1, height: int = 1) -> bool:
-        """Whether a building this big fits with its top-left corner at (x, y)."""
+    def can_place(self, x: int, y: int, width: int = 1, height: int = 1,
+                  ignore: str | None = None) -> bool:
+        """Whether a building this big fits with its top-left corner at (x, y).
+
+        `ignore` is the id of a building that is about to move out of the way.
+        """
         for ty in range(y, y + height):
             for tx in range(x, x + width):
                 tile = self.get(tx, ty)
-                if (tile is None or not tile.owned or tile.occupant is not None
-                        or tile.crop is not None or (tx, ty) in self.piles):
+                if (tile is None or not tile.owned or tile.occupant not in (None, ignore)
+                        or tile.crop is not None or tile.planned is not None or (tx, ty) in self.piles):
                     return False
         return True
 
@@ -88,6 +94,24 @@ class World:
         for cell in self.buildings.pop(building_id).cells:
             self.set_occupant(*cell, None)
 
+    def move_building(self, building_id: str, x: int, y: int) -> bool:
+        old = self.buildings[building_id]
+        if not self.can_place(x, y, *old.type.size, ignore=building_id):
+            return False
+        for cell in old.cells:
+            self.set_occupant(*cell, None)
+        self.buildings[building_id] = moved = replace(old, x=x, y=y)
+        for cell in moved.cells:
+            self.set_occupant(*cell, building_id)
+        return True
+
+    def touches_owned(self, x: int, y: int) -> bool:
+        return any(tile.owned for tile in self.neighbors(x, y))
+
+    def own(self, x: int, y: int) -> None:
+        self.get(x, y).owned = True
+        self.walk_version += 1
+
     def building_at(self, x: int, y: int) -> Building | None:
         tile = self.get(x, y)
         return self.buildings.get(tile.occupant) if tile else None
@@ -115,14 +139,14 @@ class World:
             del self.piles[cell]
         return moved
 
-    def set_plot(self, x: int, y: int, crop_id: str) -> bool:
+    def set_plot(self, x: int, y: int, crop_id: str, replant: bool = True) -> bool:
         """Choose what grows here. A crop already growing is finished first."""
         if crop_id not in self.crops:
             raise KeyError(crop_id)
         if not self.is_walkable(x, y):         # owned, and nothing built on it
             return False
         tile = self.get(x, y)
-        tile.planned, tile.ground_type = crop_id, "soil"
+        tile.planned, tile.replant, tile.ground_type = crop_id, replant, "soil"
         self.plots[x, y] = tile
         return True
 
@@ -133,6 +157,7 @@ class World:
             return False
         self.planted.pop((x, y), None)
         tile.crop = tile.planned = None
+        tile.replant = True
         tile.ground_type = "grass"
         return True
 
@@ -145,8 +170,8 @@ class World:
         crop_type = self.crops[crop_id]
         if not self.can_plant(x, y):
             return False
-        self.set_plot(x, y, crop_id)
         tile = self.get(x, y)
+        self.set_plot(x, y, crop_id, tile.replant)
         tile.crop = Crop(crop_type)
         self.planted[x, y] = tile
         return True
@@ -174,4 +199,6 @@ class World:
         crop_id = tile.crop.type.id
         tile.crop = None
         del self.planted[x, y]
+        if not tile.replant:
+            self.clear_plot(x, y)
         return crop_id

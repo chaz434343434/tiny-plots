@@ -1,0 +1,5 @@
+{
+  "hedge": {"name": "Hedge", "size": [1, 1], "cost": 5, "stack": "deco_hedge"},
+  "flowerbed": {"name": "Flowerbed", "size": [1, 1], "cost": 10, "stack": "deco_flowerbed"},
+  "lantern": {"name": "Lantern", "size": [1, 1], "cost": 15, "stack": "deco_lantern"}
+}

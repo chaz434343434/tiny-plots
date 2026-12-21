@@ -63,15 +63,16 @@ def test_stall_sells_on_its_timer_from_the_biggest_pile():
     sim.fellas.clear()
     sim.economy.storage.add("carrot", 9)
     sim.economy.storage.add("wheat", 2)
+    start = sim.economy.gold
     for _ in range(199):
         sim.tick()
-    assert sim.economy.gold == 0
+    assert sim.economy.gold == start
     sim.tick()                                                     # 10 seconds are up
-    assert sim.economy.sold == {"carrot": 5} and sim.economy.gold == 15
+    assert sim.economy.sold == {"carrot": 5} and sim.economy.gold == start + 15
     sim.economy.auto_sell = False
     for _ in range(1000):
         sim.tick()
-    assert sim.economy.gold == 15
+    assert sim.economy.gold == start + 15
 
 
 def test_sell_all_needs_a_stall():
@@ -183,7 +184,7 @@ def test_full_loop_makes_gold_and_loses_nothing():
     crops = list(sim.world.crops)
     for i in range(12):
         assert sim.world.set_plot(17 + i % 6, 18 + i // 6 * 2, crops[i % 3])
-    assert sim.economy.gold == 0
+    start = sim.economy.gold
     for tick in range(10 * 60 * 20):
         sim.tick()
         if tick % 50 == 0:
@@ -194,6 +195,7 @@ def test_full_loop_makes_gold_and_loses_nothing():
                 everything.update(dict(place.items()))
             assert +everything == +sim.harvested
     print(sim.economy.gold, sim.harvested)
-    assert sim.economy.gold == sum(n * sim.economy.items[i].price
-                                   for i, n in sim.economy.sold.items())
-    assert sim.economy.gold > 250
+    shop = sim.economy
+    assert shop.earned == sum(n * shop.items[i].price for i, n in shop.sold.items())
+    assert shop.gold == start + shop.earned - shop.spent and shop.spent > 0
+    assert shop.gold > 150

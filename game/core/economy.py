@@ -80,10 +80,19 @@ class Economy:
         self.items = items
         self.gold = gold
         self.earned = 0                # all gold ever made from selling
+        self.spent = 0
+        self.refunded = 0
         self.storage = Inventory()
         self.sold: Counter[str] = Counter()
         self.auto_sell = True
         self._timers: dict[str, int] = {}    # stall id -> ticks since its last sale
+
+    def spend(self, amount: int) -> bool:
+        if amount > self.gold:
+            return False
+        self.gold -= amount
+        self.spent += amount
+        return True
 
     def sell(self, item_id: str, n: int = 1) -> int:
         """Sell up to n from storage and return the gold made."""

@@ -5,6 +5,7 @@ import math
 from game.core.fella import Fella, FellaState
 from game.core.sim import Simulation
 from game.core.tasks import JOBS
+from game.render.camera import Camera
 from game.render.renderer import Renderer
 from game.render.stack import IconSprite, StackSprite
 from game.render.world_view import TILE
@@ -24,6 +25,22 @@ class FellaView:
         self.icons = {kind: IconSprite.load(f"icon_{kind.value}", ICON_LIFT)
                       for kind in JOBS}
 
+    @staticmethod
+    def _spot(fella: Fella, x: float, y: float) -> tuple[float, float]:
+        """Where the feet go, in world units. The sideways shift keeps
+        fellas on the same tile apart."""
+        return (x + 0.5) * TILE + (fella.id % 3 - 1) * 3, (y + 0.5) * TILE + STAND
+
+    def fella_at(self, camera: Camera, pos: tuple[int, int]) -> Fella | None:
+        """The front-most fella drawn at this point of the internal surface."""
+        found, z = None, camera.zoom
+        for fella in self.sim.fellas:
+            sx, sy = camera.world_to_screen(*self._spot(fella, fella.x, fella.y))
+            if (abs(pos[0] - sx) <= 6 * z and -17 * z <= pos[1] - sy <= 3 * z
+                    and (found is None or fella.y >= found.y)):
+                found = fella
+        return found
+
     def queue(self, renderer: Renderer, alpha: float) -> None:
         for fella in self.sim.fellas:
             self._queue_one(renderer, fella, alpha)
@@ -32,8 +49,7 @@ class FellaView:
         # Blend the last two ticks, so 20 Hz movement looks smooth at any FPS.
         x = fella.last_x + (fella.x - fella.last_x) * alpha
         y = fella.last_y + (fella.y - fella.last_y) * alpha
-        wx = (x + 0.5) * TILE + (fella.id % 3 - 1) * 3     # so shared spots do not overlap
-        wy = (y + 0.5) * TILE + STAND
+        wx, wy = self._spot(fella, x, y)
         lean = lift = 0
         if fella.state is FellaState.WALK:
             step = fella.walked * math.tau

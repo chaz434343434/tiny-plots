@@ -14,6 +14,7 @@ class Tile:
     occupant: str | None = None    # id of the building or decoration standing here
     crop: Crop | None = None
     planned: str | None = None     # crop id to (re)plant here; set means this is a plot
+    replant: bool = True           # False: back to grass after one harvest
 
     @property
     def crop_state(self) -> CropState:

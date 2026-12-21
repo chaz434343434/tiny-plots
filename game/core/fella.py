@@ -82,6 +82,23 @@ class Fella:
             needed += self.rules.xp_per_level * (level + 1)
         return level
 
+    def xp_for_next(self, kind: TaskType) -> int | None:
+        """Total finished jobs needed for the next level, or None at the top."""
+        level = self.level(kind)
+        if level >= self.rules.max_level:
+            return None
+        return self.rules.xp_per_level * (level + 1) * (level + 2) // 2
+
+    def move_priority(self, kind: TaskType, step: int) -> None:
+        """Move a job up (-1) or down (+1) the list."""
+        i = self.priority.index(kind)
+        j = i + step
+        if 0 <= j < len(self.priority):
+            self.priority[i], self.priority[j] = self.priority[j], self.priority[i]
+
+    def toggle(self, kind: TaskType) -> None:
+        self.enabled ^= {kind}
+
     def work_speed(self, kind: TaskType) -> float:
         return 1 + self.rules.speed_per_level * self.level(kind)
 
