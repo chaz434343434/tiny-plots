@@ -135,10 +135,11 @@ class WorldView:
                 round(REVEAL_HOP * 4 * share * (1 - share)))
 
     def _queue_goods(self, renderer: Renderer, building: Building) -> None:
-        """Finished goods waiting to be collected stand in front of the building."""
+        """Finished goods stand in front of the building, also those it keeps."""
         w, h = building.size
-        goods = [item_id for item_id, n in self.production[building.id].output.items()
-                 for _ in range(n)]
+        production = self.production[building.id]
+        goods = [item_id for stock in (production.output, production.stored)
+                 for item_id, n in stock.items() for _ in range(n)]
         for i, item_id in enumerate(goods[:3 * w]):
             renderer.add(self.item_sprites[item_id], building.x * TILE + 3 + i * 5,
                          (building.y + h) * TILE - 2, near=3)

@@ -243,7 +243,9 @@ class Simulation:
             if kind.crafts_fellas:
                 recipes += [Recipe(t.craft, {}, self.rules.craft_seconds, fella=t.id)
                             for t in self.fella_types.values()]
-            self.production[building.id] = Production(recipes, None if recipes[0].fella else 0)
+            keeps = frozenset(i for r in recipes for i in r.outputs if not self.economy.items[i].price)
+            self.production[building.id] = Production(recipes, None if recipes[0].fella else 0,
+                                                      keeps=keeps)
 
     @property
     def fella_limit(self) -> int:
@@ -263,7 +265,7 @@ class Simulation:
         # Parts come from a workshop, so waiting for them could block the only one.
         for item_id, n in recipe.inputs.items():
             if not self.economy.items[item_id].price:
-                have = self.economy.storage[item_id] + production.inputs[item_id]
+                have = self.economy.storage[item_id] + production.have(item_id)
                 if have < n:
                     return f"First make {n} {self.economy.items[item_id].name} ({have} so far)"
         return ""
@@ -312,13 +314,25 @@ class Simulation:
         return self.add_fella(name, cell,
                               self.fella_types[type_id].priority, type_id)
 
+    def owned(self, item_id: str) -> int:
+        """In storage, and kept inside the buildings that made them."""
+        return self.economy.storage[item_id] + sum(
+            p.stored[item_id] for p in self.production.values())
+
+    def put_away(self) -> None:
+        """Parts in storage go into a building that keeps them (after the time away)."""
+        storage = self.economy.storage
+        for production in self.production.values():
+            for item_id in production.keeps:
+                production.stored.add(item_id, storage.take(item_id, storage[item_id]))
+
     def update_reserves(self) -> None:
         """Which buildings have made enough, what may not be sold, and the price bonus."""
-        items, storage = self.economy.items, self.economy.storage
+        items = self.economy.items
         for production in self.production.values():
             made = production.recipe.outputs if production.recipe else {}
             production.enough = bool(made) and all(
-                not items[i].price and storage[i] >= KEEP_LIMIT for i in made)
+                not items[i].price and self.owned(i) >= KEEP_LIMIT for i in made)
         self.economy.bonus = self.coziness
         self.economy.reserved = reserved_items(self.production.values())
 

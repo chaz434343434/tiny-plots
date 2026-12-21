@@ -190,3 +190,63 @@ def test_empty_soil_next_to_a_sprinkler_looks_wet():
     view.queue(Renderer(Camera(320, 320, zoom=2)))
     looks = {(p.tile.x, p.tile.y): p.ground for p in view.scene.plots}
     assert looks[18, 20] is view.soil[1] and looks[21, 20] is view.soil[0]
+
+
+def test_only_the_next_batch_is_kept_back():
+    sim, mill = make_sim("mill")
+    sim.economy.storage.add("wheat", 5)
+    sim.scan()
+    sim.sell_all()
+    assert sim.economy.storage["wheat"] == 3                  # what the mill misses
+    sim.production[mill].inputs.add("wheat", 3)               # loaded: nothing is missing
+    sim.scan()
+    sim.sell_all()
+    assert sim.economy.storage["wheat"] == 0
+
+
+def test_the_player_is_told_what_is_kept():
+    sim, mill = make_sim("mill")
+    sim.economy.storage.add("wheat", 5)
+    sim.scan()
+    ui = GameUi(sim, load_item_sprites(sim.economy.items))
+    ui.update(0)
+    wheat = ui.hud.panel.children[-1]
+    assert "3 kept for your buildings" in wheat.tip_at(wheat.rect.center)
+    sell = ui.hud.sell_button
+    assert "3 Wheat" in sell.tip_at(sell.rect.center)
+
+
+# Parts stay in the workshop
+
+def test_parts_stay_in_the_workshop_and_make_fellas_there():
+    sim, shop = make_sim("workshop")
+    workshop = sim.production[shop]
+    sim.economy.storage.add("carrot", 8)
+    sim.economy.storage.add("wheat", 24)
+    run(sim, 90)
+    assert workshop.stored["fella_part"] == 1 and sim.economy.storage["fella_part"] == 0
+    assert sim.owned("fella_part") == 1
+    gardener = next(i for i, r in enumerate(workshop.recipes) if r.fella == "gardener")
+    assert sim.choose_recipe(shop, gardener)
+    run(sim, 80)
+    assert len(sim.fellas) == 3 and workshop.stored["fella_part"] == 0
+    assert sim.economy.storage["wheat"] == 0
+
+
+def test_kept_parts_are_saved_and_given_back():
+    sim, shop = make_sim("workshop")
+    sim.production[shop].stored.add("fella_part", 4)
+    again = restore(json.loads(json.dumps(dump(sim))))
+    assert again.production[shop].stored["fella_part"] == 4
+    again.demolish(shop)
+    assert again.economy.storage["fella_part"] == 4
+
+
+def test_parts_in_the_crate_are_still_used():
+    sim, shop = make_sim("workshop")
+    sim.economy.storage.add("fella_part", 1)
+    sim.economy.storage.add("wheat", 20)
+    gardener = next(i for i, r in enumerate(sim.production[shop].recipes) if r.fella == "gardener")
+    assert sim.choose_recipe(shop, gardener)
+    run(sim, 80)
+    assert len(sim.fellas) == 3

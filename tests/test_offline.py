@@ -105,5 +105,6 @@ def test_buildings_work_too():
     assert summary.items["honey"] > 30 and summary.items["flour"] > 5
     assert summary.fellas == ["Bean"] and len(sim.fellas) == 3
     storage = sim.economy.storage
-    assert storage["fella_part"] == 6                            # stops at the limit
+    parts = sum(p.stored["fella_part"] for p in sim.production.values())
+    assert parts == 6 and storage["fella_part"] == 0              # stops at the limit, kept inside
     assert 100 == storage["wheat"] + 3 * storage["flour"] + 4 * summary.items["fella_part"]

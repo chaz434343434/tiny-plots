@@ -28,10 +28,12 @@ class StockRow(Widget):
 
     def _about(self) -> str:
         if not self.clickable:
-            return f"{self.item.name}: makes new fellas"
+            return f"{self.item.name}: makes new fellas\nNew ones stay in the workshop"
         if self.economy.is_kept(self.item.id):
             return f"{self.item.name}: not for sale\nClick to sell it again"
-        return f"{self.item.name}: sells for {self.item.price} gold\nClick to keep it"
+        held = min(self.economy.reserved[self.item.id], self.economy.storage[self.item.id])
+        kept = f"\n{held} kept for your buildings" if held else ""
+        return f"{self.item.name}: sells for {self.item.price} gold{kept}\nClick to keep all"
 
     def draw(self, surface, skin, mouse) -> None:
         x, y = self.rect.topleft
@@ -63,7 +65,7 @@ class Hud(Loose):
         self.toasts: list[list] = []           # [text, seconds left]
         self.sell_button = Button((0, 0), (WIDTH, 15), "Sell all", self._sell_all,
                                   lambda: sim.can_sell and bool(economy.for_sale()),
-                                  tip="Sell everything your\nbuildings do not need")
+                                  tip=self._sell_tip)
         self.auto_button = Button((0, 0), (WIDTH, 15),
                                   lambda: f"Auto-sell {'on' if economy.auto_sell else 'off'}",
                                   self._toggle_auto, active=lambda: economy.auto_sell,
@@ -88,6 +90,16 @@ class Hud(Loose):
     def _sell_all(self) -> None:
         self.sim.sell_all()
         self.sim.progress.add("sell_buttons")
+
+    def _sell_tip(self) -> str:
+        economy, held = self.sim.economy, []
+        for item_id, n in economy.storage.items():
+            n = min(n, economy.reserved[item_id])
+            if n and economy.items[item_id].price and not economy.is_kept(item_id):
+                held.append(f"{n} {economy.items[item_id].name}")
+        if not held:
+            return "Sell everything in storage,\nbut not what you keep"
+        return "Sell everything but what\nbuildings need next:\n" + ", ".join(held)
 
     def _toggle_kept(self, item) -> None:
         self.sim.economy.toggle_kept(item.id)

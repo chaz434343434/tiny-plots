@@ -1,6 +1,6 @@
 """One place for the version. Raise it together with a new entry in CHANGELOG.md."""
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 
 # Where new versions come from, see game/updates.py.
 UPDATE_URL = "https://github.com/chaz434343434/tiny-plots/releases"

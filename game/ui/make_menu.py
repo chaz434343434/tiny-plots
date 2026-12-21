@@ -102,11 +102,17 @@ class MakeMenu(Panel):
             about = f"Sells for {item.price} gold" if item.price else "Needed to make fellas"
 
         def tip() -> str:
-            return sim.why_not_choose(self.building_id, index) or about
+            kept = [f"{self.production.stored[i]} kept in here" for i in recipe.outputs
+                    if i in self.production.keeps]
+            return sim.why_not_choose(self.building_id, index) or "\n".join([about, *kept])
+
+        def title() -> str:
+            inside = sum(self.production.stored[i] for i in recipe.outputs)
+            return f"{name} x{inside}" if inside else name
 
         def need(item_id: str, n: int):
             def have() -> int:
-                return sim.economy.storage[item_id] + self.production.inputs[item_id]
+                return sim.economy.storage[item_id] + self.production.have(item_id)
             return (lambda: f"{items[item_id].name} {min(have(), n)}/{n}",
                     lambda: WOOD[1] if have() >= n else CLAY[0])
 
@@ -115,6 +121,6 @@ class MakeMenu(Panel):
         lines = lines or [Label((28, 15), "Needs nothing", WOOD[1])]
         height = 17 + LINE * len(lines)
         return Row(height, [
-            Icon((4, 2), (20, height - 4), image), Label((28, 4), name),
+            Icon((4, 2), (20, height - 4), image), Label((28, 4), title),
             Label((0, 4), f"{recipe.seconds:g}s", WOOD[1], right=self.list.view.width - 5),
             *lines], lambda: self._choose(index), lambda: self.production.active == index, tip)

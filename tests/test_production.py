@@ -158,7 +158,7 @@ def test_selling_keeps_ingredients():
     sim.economy.storage.add("fella_part", 2)
     sim.scan()
     sim.sell_all()
-    assert sim.economy.storage["wheat"] == 6 and sim.economy.storage["fella_part"] == 2
+    assert sim.economy.storage["wheat"] == 3 and sim.economy.storage["fella_part"] == 2
     sim.choose_recipe(mill, None)
     sim.scan()
     sim.sell_all()
@@ -188,7 +188,8 @@ def test_workshop_makes_parts_up_to_a_limit():
     sim.economy.storage.add("carrot", 200)
     sim.economy.storage.add("wheat", 100)
     run(sim, 60 * 10)
-    parts = sim.economy.storage["fella_part"]
+    parts = sim.production[_].stored["fella_part"]
+    assert sim.economy.storage["fella_part"] == 0        # never carried to the crate
     assert KEEP_LIMIT <= parts <= KEEP_LIMIT + 2
 
 

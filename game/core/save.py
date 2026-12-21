@@ -91,7 +91,8 @@ def dump(sim: Simulation) -> dict:
         "production": {building_id: {
             "active": p.recipe and p.recipe.key, "running": p.running and p.running.key,
             "ticks_left": p.ticks_left, "enough": p.enough, "first": p.first,
-            "inputs": _stock(p.inputs), "output": _stock(p.output)}
+            "inputs": _stock(p.inputs), "output": _stock(p.output),
+            "stored": _stock(p.stored)}
             for building_id, p in sim.production.items()},
         "fellas": [_dump_fella(f) for f in sim.fellas],
         "leisure_rng": _rng(sim.leisure.rng),
@@ -188,6 +189,7 @@ def restore(data: dict) -> Simulation:
         production.first = bool(p.get("first", False))
         _fill(production.inputs, p["inputs"], items)
         _fill(production.output, p["output"], items)
+        _fill(production.stored, p.get("stored", {}), items)
 
     sim.fellas.clear()
     for f in data["fellas"]:

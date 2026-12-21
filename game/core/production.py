@@ -41,6 +41,9 @@ class Production:
     active: int | None = None              # index of the chosen recipe, None when paused
     inputs: Inventory = field(default_factory=Inventory)
     output: Inventory = field(default_factory=Inventory)
+    # Made here and kept here, like parts in a workshop: never carried to a crate.
+    keeps: frozenset[str] = frozenset()
+    stored: Inventory = field(default_factory=Inventory)
     running: Recipe | None = None
     ticks_left: int = 0
     first: bool = False                    # the player wants its ingredients brought first
@@ -64,6 +67,7 @@ class Production:
         contents = Inventory()
         self.inputs.move_to(contents)
         self.output.move_to(contents)
+        self.stored.move_to(contents)
         if self.running:
             for item_id, n in self.running.inputs.items():
                 contents.add(item_id, n)
@@ -74,8 +78,11 @@ class Production:
         """What must still be brought before the next batch can start."""
         if self.recipe is None or self.enough:
             return {}
-        return {item_id: n - self.inputs[item_id] for item_id, n in self.recipe.inputs.items()
-                if n > self.inputs[item_id]}
+        return {item_id: n - self.have(item_id) for item_id, n in self.recipe.inputs.items()
+                if n > self.have(item_id)}
+
+    def have(self, item_id: str) -> int:
+        return self.inputs[item_id] + self.stored[item_id]
 
     def load(self, carried: Inventory) -> int:
         """Take what is missing out of someone's hands."""
@@ -98,23 +105,22 @@ class Production:
             if self.ticks_left <= 0:
                 finished, self.running = self.running, None
                 for item_id, n in finished.outputs.items():
-                    self.output.add(item_id, n)
+                    (self.stored if item_id in self.keeps else self.output).add(item_id, n)
         if (not self.running and self.recipe and not self.enough and not self.missing()
                 and self.output.total < OUTPUT_LIMIT):
             self.running = self.recipe
             self.ticks_left = self.running.ticks
             for item_id, n in self.running.inputs.items():
-                self.inputs.take(item_id, n)
+                self.stored.take(item_id, n - self.inputs.take(item_id, n))
             if self.running.fella:         # one is enough; go back to the first recipe
                 self.active = None if self.recipes[0].fella else 0
         return finished
 
 
 def reserved_items(productions) -> Counter[str]:
-    """Stock that selling must leave alone, so buildings do not starve."""
+    """Stock that selling must leave alone: what buildings still miss for their next batch.
+    Anything more is sold; the player can keep more with Economy.kept."""
     keep: Counter[str] = Counter()
     for production in productions:
         keep.update(production.missing())
-        if production.recipe and not production.recipe.fella:
-            keep.update(production.recipe.inputs)      # and one more batch
     return keep

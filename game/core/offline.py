@@ -76,6 +76,7 @@ class _Batch:
         sim.ticks += seconds * TICK_RATE
         sim.progress.set("gold_earned", sim.economy.earned)
         sim.board.claims.clear()
+        sim.put_away()
         sim.scan()
 
     def _tidy_up(self) -> None:
@@ -90,6 +91,8 @@ class _Batch:
             fella.carrying.move_to(sim.economy.storage)
         for pile in sim.world.piles.values():
             pile.move_to(sim.economy.storage)
+        for production in sim.production.values():        # counted in storage meanwhile
+            production.stored.move_to(sim.economy.storage)
         sim.world.piles.clear()
 
     # How much gets done

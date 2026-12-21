@@ -174,3 +174,36 @@ def test_from_source_there_is_no_updater():
 
 def test_release_notes():
     assert "- " in publish.notes() and "## " not in publish.notes()
+
+
+
+def test_restart_to_update_saves_the_farm_first(updater, monkeypatch, tmp_path):
+    """The farm and settings are on disk before the new version starts."""
+    saves, seen, real_run = tmp_path / "saves", [], App.run
+
+    def play_then_restart(app, seconds):
+        app.play()                             # leave the title screen
+        real_run(app, 0.2)
+        app.sim.economy.gold = 4242            # changed after the last autosave
+        app.settings.music = 0.35
+        updater.check()
+        assert updater.wait(10)
+        app.restart_updated()                  # what the button does
+        app.running = True
+        real_run(app, 0.05)
+        app.fps.rate = app.tps.rate = 0.0
+
+    def launch(self, arguments):
+        farm = json.loads((saves / "farm.json").read_text(encoding="utf-8"))
+        settings = json.loads((saves / "settings.json").read_text(encoding="utf-8"))
+        seen.append((farm["game"]["economy"]["gold"], settings["music"],
+                     self.exe.read_bytes() == NEW))
+
+    monkeypatch.setattr(main, "App", lambda **k: App(**k | {"hidden": True}))
+    monkeypatch.setattr(App, "run", play_then_restart)
+    monkeypatch.setattr(Updater, "launch", launch)
+    options = ["--save-dir", str(saves)]
+    restart = main.run(main.parse(options), updater)
+    assert restart and not seen                # nothing started while the game was open
+    main.finish(updater, restart, options)
+    assert seen == [(4242, 0.35, True)]

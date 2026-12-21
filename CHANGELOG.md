@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1
+
+- Selling keeps back only what a building needs for its next batch, no longer a second batch
+  on top: a few Wheat next to a Mill can be sold now. Pointing at Sell all or at an item says
+  what is kept
+- Fella Parts stay in the workshop that made them and are used from there; no more trips to the
+  crate and back. Restarting to update saves the farm first (it did, now a test makes sure)
+
 ## 1.5.0
 
 - Click an item in the gold panel to keep it: a padlock shows that it is not for sale
