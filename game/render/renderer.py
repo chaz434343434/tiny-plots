@@ -18,6 +18,9 @@ class Renderer:
     def __init__(self, camera: Camera):
         self.camera = camera
         self.queue: list[tuple] = []
+        # From Scene, in absolute pixels: the ground picture with its place, and ready images.
+        self.backdrop: tuple[pygame.Surface, int, int] | None = None
+        self.still: list[tuple] = []
         self.drawn = 0
 
     def add(self, sprite: StackSprite | IconSprite, x: float, y: float, angle: float = 0,
@@ -31,20 +34,27 @@ class Renderer:
 
     def flush(self, surface: pygame.Surface) -> None:
         """Draw everything queued, farthest first, and empty the queue."""
-        self.queue.sort(key=_depth)
         zoom, turned = self.camera.zoom, self.camera.degrees
         # The same math as Camera.view_to_screen, with the camera's part worked out once.
         ox, oy = self.camera.view_to_screen(0, 0)
         zy, floor = zoom * TILT, math.floor
-        width, height = surface.get_size()
-        blits = []
-        for _, _, x, y, sprite, angle, lean, flip, lift, wave in self.queue:
+        entries = self.still.copy()
+        for layer, depth, x, y, sprite, angle, lean, flip, lift, wave in self.queue:
             image, px, py = sprite.bake(angle + turned, zoom, lean, flip, wave)
-            left = floor(x * zoom + 0.5) + ox - px
-            top = floor(y * zy + 0.5) + oy - py - lift * zoom
-            if (left < width and top < height
-                    and left + image.get_width() > 0 and top + image.get_height() > 0):
-                blits.append((image, (left, top)))
+            left = floor(x * zoom + 0.5) - px
+            top = floor(y * zy + 0.5) - py - lift * zoom
+            entries.append((layer, depth, x, image, left, top,
+                            left + image.get_width(), top + image.get_height()))
+        entries.sort(key=_depth)
+        if self.backdrop:
+            image, left, top = self.backdrop
+            surface.blit(image, (left + ox, top + oy))
+        x0, y0 = -ox, -oy
+        x1, y1 = x0 + surface.get_width(), y0 + surface.get_height()
+        blits = [(image, (left + ox, top + oy))
+                 for _, _, _, image, left, top, right, bottom in entries
+                 if left < x1 and right > x0 and top < y1 and bottom > y0]
         surface.fblits(blits)
         self.drawn = len(blits)
         self.queue.clear()
+        self.backdrop, self.still = None, []

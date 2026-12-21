@@ -10,13 +10,11 @@ from game.core.tile import Tile
 from game.core.world import World
 from game.render.camera import Camera
 from game.render.palette import FOG, GHOST_BAD, GHOST_OK, WET
-from game.render.renderer import GROUND, MARKS, SHADOWS, Renderer
-from game.render.stack import WAVES, StackSprite
-from game.render.viewport import INTERNAL_SIZE
+from game.render.renderer import MARKS, Renderer
+from game.render.scene import TILE, Scene
+from game.render.stack import StackSprite
 
-TILE = 16                  # world units per tile
 TUFT_CHANCE = 0.22
-SWAY_HEIGHT = 6            # crops with more slices than this move in the wind
 NOON = (0.0, -0.25)
 GROUND_BLEED = 1
 REVEAL_SECONDS = 0.7
@@ -66,6 +64,11 @@ class WorldView:
         rng = random.Random(world.seed)
         self.ground = []
         self.tufts = {}
+        self._owned_version = -1
+        self._lamps: list[tuple[float, float, int]] = []
+        self._lamps_version = -1
+        self.poll_seconds = 0.0    # how old the look of crops may get; 0 is always fresh
+        self.scene = Scene(self)
         self.known_owned = [tile.owned for tile in world.tiles]
         self.reveals: dict[int, float] = {}    # tile index -> seconds since it was bought
         self.fading = {id(looks): [looks[1].tinted(self._fog_shade(i)) for i in range(REVEAL_STEPS)]
@@ -94,10 +97,19 @@ class WorldView:
             self.reveals[index] += seconds
             if self.reveals[index] >= REVEAL_SECONDS:
                 del self.reveals[index]
+        if self._owned_version == self.world.walk_version:
+            return
+        self._owned_version = self.world.walk_version
         for index, tile in enumerate(self.world.tiles):
             if tile.owned and not self.known_owned[index]:
                 self.known_owned[index] = True
                 self.reveals[index] = 0.0
+
+    def revealing(self, index: int) -> tuple[StackSprite, int]:
+        """Look and height of a tile that was just bought."""
+        share = self.reveals[index] / REVEAL_SECONDS
+        return (self.fading[id(self.ground[index])][int(share * REVEAL_STEPS)],
+                round(REVEAL_HOP * 4 * share * (1 - share)))
 
     def _queue_goods(self, renderer: Renderer, building: Building) -> None:
         """Finished goods waiting to be collected stand in front of the building."""
@@ -118,15 +130,6 @@ class WorldView:
             return None
         wx, wy = camera.screen_to_world(*screen_pos)
         return self.world.get(math.floor(wx / TILE), math.floor(wy / TILE))
-
-    def visible_range(self, camera: Camera) -> tuple[range, range]:
-        """Tile columns and rows on screen, plus a margin for tall things below."""
-        width, height = INTERNAL_SIZE
-        below = height + TILE * camera.zoom
-        corners = [camera.screen_to_world(x, y) for x in (0, width) for y in (0, below)]
-        xs, ys = [c[0] // TILE for c in corners], [c[1] // TILE for c in corners]
-        return (range(max(0, int(min(xs))), min(self.world.width, int(max(xs)) + 1)),
-                range(max(0, int(min(ys))), min(self.world.height, int(max(ys)) + 1)))
 
     def wind(self, x: float, y: float, reach: int = 1) -> int:
         """How far tops lean right now. Gusts travel across the land."""
@@ -152,57 +155,22 @@ class WorldView:
 
     def lamps(self, camera: Camera) -> list[tuple[int, int, int]]:
         """Every lantern as (screen x, screen y, radius in unzoomed pixels)."""
-        found = []
-        for b in self.world.buildings.values():
-            if b.type.glow:
-                x, y = camera.world_to_screen((b.x + b.type.size[0] / 2) * TILE, (b.y + 0.5) * TILE)
-                found.append((x, y, round(b.type.glow * TILE)))
-        return found
+        if self._lamps_version != self.world.walk_version:
+            self._lamps_version = self.world.walk_version
+            self._lamps = [((b.x + b.type.size[0] / 2) * TILE, (b.y + 0.5) * TILE,
+                            round(b.type.glow * TILE))
+                           for b in self.world.buildings.values() if b.type.glow]
+        return [(*camera.world_to_screen(x, y), radius) for x, y, radius in self._lamps]
 
     def queue(self, renderer: Renderer, hovered: Tile | None = None, ok: bool | None = None,
               ghost: str | None = None) -> None:
         """`ok` picks the marker color (by default: owned or not). `ghost` is a building
         type to preview at the hovered tile."""
-        world, half, sun = self.world, TILE // 2, self.sun
-        columns, rows = self.visible_range(renderer.camera)
-        for ty in rows:
-            for tx in columns:
-                index = ty * world.width + tx
-                tile = world.tiles[index]
-                owned = tile.owned
-                x, y = tx * TILE, ty * TILE
-                if tile.ground_type == "soil":
-                    renderer.add(self.soil[tile.wet], x + half, y + half, layer=GROUND)
-                    crop = tile.crop
-                    if crop:
-                        sprite = self.crops[crop.type.id][crop.stage]
-                        lean = self.wind(x, y) if len(sprite.slices) > SWAY_HEIGHT else 0
-                        renderer.add(sprite, x + half, y + half, lean=lean)
-                        if sun:
-                            renderer.add(sprite.shadow(sun), x + half, y + half, layer=SHADOWS)
-                        if crop.weeds:
-                            # Just in front of its own crop, behind the next row.
-                            renderer.add(self.weeds, x + half, y + half, near=0.1)
-                    continue
-                sprite, lift = self.ground[index][owned], 0
-                if index in self.reveals:
-                    share = self.reveals[index] / REVEAL_SECONDS
-                    sprite = self.fading[id(self.ground[index])][int(share * REVEAL_STEPS)]
-                    lift = round(REVEAL_HOP * 4 * share * (1 - share))
-                renderer.add(sprite, x + half, y + half, layer=GROUND, lift=lift)
-                tuft = self.tufts.get((tx, ty)) if tile.occupant is None else None
-                if tuft:
-                    looks, dx, dy = tuft
-                    renderer.add(looks[owned], x + dx, y + dy, lift=lift, lean=self.wind(x, y))
-        wave = 0 if self.still else int(self.seconds * 5) % WAVES
-        for building in world.buildings.values():
-            w, h = building.type.size
-            x, y = (building.x + w / 2) * TILE, (building.y + h / 2) * TILE
-            sprite, sway = self._stack_of(building), building.type.sway
-            renderer.add(sprite, x, y, lean=self.wind(x, y, sway) if sway else 0, wave=wave)
-            if sun:
-                renderer.add(sprite.shadow(sun), x, y, layer=SHADOWS)
-            if building.id in self.production:
+        world, half = self.world, TILE // 2
+        self.scene.show(renderer)
+        for building_id in self.production:
+            building = world.buildings.get(building_id)
+            if building:
                 self._queue_goods(renderer, building)
         for (tx, ty), pile in world.piles.items():
             goods = [item_id for item_id, n in pile.items() for _ in range(n)]

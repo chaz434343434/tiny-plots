@@ -69,8 +69,11 @@ class World:
 
     def tick(self) -> None:
         """Advance the world by one logic step."""
+        rng = self.rng
         for tile in self.planted.values():
-            tile.crop.tick(self.rng)
+            crop = tile.crop
+            if crop.progress < crop.type.grow_ticks:       # ripe ones just stand there
+                crop.tick(rng)
 
     def set_occupant(self, x: int, y: int, occupant: str | None) -> None:
         """Put a building on a tile or clear it. Always use this, so paths update."""

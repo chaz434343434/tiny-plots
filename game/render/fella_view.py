@@ -8,6 +8,7 @@ from game.core.tasks import JOBS
 from game.render.camera import Camera
 from game.render.renderer import SHADOWS, Renderer
 from game.render.stack import IconSprite, StackSprite
+from game.render.viewport import INTERNAL_SIZE
 from game.render.world_view import TILE
 
 LEAN = 2                   # how far the hat swings to each side, in pixels
@@ -15,6 +16,7 @@ SEAT_HEIGHT = 4            # of a bench
 STAND = 6                  # fellas stand toward the front edge of a tile
 HAT_TOP = 12               # where carried items sit
 ICON_LIFT = 14             # just above the hat
+OUTSIDE = 60               # farther off the screen than this, nothing of them shows
 ITEM_STEP = 4              # height of each carried item
 
 
@@ -61,6 +63,10 @@ class FellaView:
         x = fella.last_x + (fella.x - fella.last_x) * alpha
         y = fella.last_y + (fella.y - fella.last_y) * alpha
         wx, wy, lift = self._spot(camera, fella, x, y)
+        sx, sy = camera.world_to_screen(wx, wy)
+        room = OUTSIDE * camera.zoom
+        if not (-room < sx < INTERNAL_SIZE[0] + room and -room < sy < INTERNAL_SIZE[1] + room):
+            return
         sideways = camera.to_view(fella.x - fella.last_x, fella.y - fella.last_y)[0]
         if abs(sideways) > 0.01:
             self.flipped[fella.id] = sideways < 0

@@ -25,8 +25,12 @@ def window_to_internal(pos: tuple[int, int], window_size: tuple[int, int]):
 def present(internal: pygame.Surface, target: pygame.Surface, bar_color) -> None:
     """Draw the internal surface on the window with nearest-neighbor scaling."""
     scale, rect = fit(target.get_size())
-    target.fill(bar_color)
-    target.blit(pygame.transform.scale_by(internal, scale), rect)
+    if rect.size != target.get_size():
+        target.fill(bar_color)
+    try:                                       # straight into the window saves a big copy
+        pygame.transform.scale_by(internal, scale, target.subsurface(rect))
+    except ValueError:                         # another pixel format, or a tiny window
+        target.blit(pygame.transform.scale_by(internal, scale), rect)
 
 
 def ui_layout(window_size: tuple[int, int], smaller: int = 0) -> tuple[int, tuple[int, int]]:

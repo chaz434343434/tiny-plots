@@ -240,17 +240,29 @@ class Fella:
         self.state, self.rest = FellaState.IDLE, REST_TICKS
 
     def _claim_nearest(self, board: TaskBoard, kinds: set[TaskType]) -> bool:
+        """Most important kind first, then the shortest way, then the board's order."""
+        if not kinds:
+            return False
         rank = {kind: i for i, kind in enumerate(self.priority) if kind in kinds}
-        options = [t for t in board.open_tasks()
-                   if t.type in rank and t not in self.unreachable]
-        options.sort(key=lambda t: (rank[t.type],
-                                    abs(t.x - self.cell[0]) + abs(t.y - self.cell[1])))
-        for task in options:
-            if board.claim(task, self.id):
-                self.task = task
+        refused: set[Task] = set()             # jobs that are gone since the last scan
+        claims, (x, y) = board.claims, self.cell
+        while True:
+            best, best_rank, best_way = None, len(rank) + len(self.priority), 0
+            for task in board.tasks:
+                its_rank = rank.get(task.type)
+                if its_rank is None or its_rank > best_rank:
+                    continue
+                way = abs(task.x - x) + abs(task.y - y)
+                if ((its_rank < best_rank or way < best_way) and (task.x, task.y) not in claims
+                        and task not in self.unreachable and task not in refused):
+                    best, best_rank, best_way = task, its_rank, way
+            if best is None:
+                return False
+            if board.claim(best, self.id):
+                self.task = best
                 self.state = FellaState.PATHFIND
                 return True
-        return False
+            refused.add(best)
 
     def _deliver_or_drop(self, paths: Pathfinder) -> bool:
         """Head for the nearest storage. Without one, or if not a carrier, put it all down."""

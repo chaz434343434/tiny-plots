@@ -20,6 +20,8 @@ class TaskType(Enum):
     FISH = "fish"              # later
     CRAFT = "craft"            # unused: workshops craft by themselves once fed
 
+    __hash__ = object.__hash__     # Enum's own is written in Python and slow
+
 
 FARM_TASKS = (TaskType.PLANT, TaskType.WATER, TaskType.WEED, TaskType.HARVEST)
 JOBS = (*FARM_TASKS, TaskType.CARRY, TaskType.FEED, TaskType.COLLECT)    # everything fellas can do so far
@@ -92,14 +94,31 @@ class TaskBoard:
 
     def scan(self) -> None:
         """Rebuild the list from what the plots and piles need right now."""
-        found = [Task(kind, x, y) for x, y in self.world.plots for kind in FARM_TASKS]
-        found += [Task(TaskType.CARRY, x, y) for x, y in self.world.piles]
+        # Plots are most of the work, so they skip is_valid; a test keeps both in agreement.
+        jobs, affordable = [], {}
+        for (x, y), tile in self.world.plots.items():
+            crop = tile.crop
+            if crop is None:
+                crop_id = tile.planned
+                if crop_id not in affordable:
+                    affordable[crop_id] = self.can_afford_seed(crop_id)
+                if affordable[crop_id] and tile.owned and tile.occupant is None:
+                    jobs.append(Task(TaskType.PLANT, x, y))
+                continue
+            ready = crop.progress >= crop.type.grow_ticks
+            if crop.weeds:
+                jobs.append(Task(TaskType.WEED, x, y))
+            elif not crop.water and not ready:
+                jobs.append(Task(TaskType.WATER, x, y))
+            if ready:
+                jobs.append(Task(TaskType.HARVEST, x, y))
+        found = [Task(TaskType.CARRY, x, y) for x, y in self.world.piles]
         for building_id in self.production:
             building = self.world.buildings.get(building_id)
             if building:
                 found += [Task(TaskType.FEED, building.x, building.y),
                           Task(TaskType.COLLECT, building.x, building.y)]
-        self.tasks = {task: None for task in found if self.is_valid(task)}
+        self.tasks = dict.fromkeys(jobs + [task for task in found if self.is_valid(task)])
 
     def open_tasks(self) -> list[Task]:
         return [task for task in self.tasks if task.cell not in self.claims]

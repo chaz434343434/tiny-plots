@@ -83,13 +83,13 @@ class Crop:
         return not self.ready and self.water == 0
 
     def tick(self, rng: Random) -> None:
-        if self.ready:
+        if self.progress >= self.type.grow_ticks:
             return
         self.age += 1
         if self.water:
             self.water -= 1
             if not self.weeds:
                 self.progress += 1
-        if (not self.weeds and not self.ready and self.age % TICK_RATE == 0
+        if (self.age % TICK_RATE == 0 and not self.weeds and not self.ready
                 and rng.random() < self.type.weed_chance):
             self.weeds = True

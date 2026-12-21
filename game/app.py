@@ -79,8 +79,8 @@ class RateMeter:
 class App:
     def __init__(self, max_fps: int = MAX_FPS, hidden: bool = False,
                  store: SaveStore | None = None, settings_file: SettingsFile | None = None,
-                 title: bool = False):
-        """Without a store the game starts fresh and never touches the disk."""
+                 title: bool = False, sim: Simulation | None = None):
+        """Without a store the game starts fresh (or with `sim`) and never touches the disk."""
         pygame.init()
         self.window = pygame.Window(TITLE, WINDOW_SIZE, resizable=True, hidden=hidden)
         self.window.minimum_size = INTERNAL_SIZE
@@ -105,7 +105,7 @@ class App:
 
         loaded, self.note = store.load() if store else (None, "")
         self.away_since = loaded.saved_at if loaded else None      # the farm rests since then
-        self.start(loaded.sim if loaded else Simulation(), loaded.extra if loaded else {})
+        self.start(loaded.sim if loaded else sim or Simulation(), loaded.extra if loaded else {})
         if title:
             self.ui.show_title(loaded is not None)
         else:
@@ -116,6 +116,7 @@ class App:
         self.sim = sim
         items = load_item_sprites(sim.economy.items)
         self.view = WorldView(sim.world, items, sim.production)
+        self.view.poll_seconds = 1 / TICK_RATE
         self.fella_view = FellaView(sim, items)
         self.saving = SaveInfo(self.store.folder if self.store else None, self.save)
         self.save_in = self.settings.autosave

@@ -78,4 +78,11 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   Menus may be smaller than the world (ui_layout): use ui_mouse() for the UI, mouse_pos() for the
   world, and GameUi.size instead of INTERNAL_SIZE inside game/ui.
   Not done: key remapping (optional in the plan).
-- Next: Phase 13, only when the user asks.
+- Phase 13 done. `main.py --stress`: 50 fellas, 1000 plots (game/stress.py), never saved; add
+  --smoke 4 --uncapped for numbers. render/scene.py keeps the ground with shadows as one picture
+  and crops, tufts and buildings as ready images; it looks for changes every poll_seconds.
+  A new look for tiles or buildings must be noticed in Scene._poll or _rebuild (rebuilds follow
+  World.walk_version, turn, zoom and sun). Moving things still go through Renderer.add.
+  TaskBoard.scan repeats the rules of is_valid for plots: change both.
+  tests/test_performance.py compares every shortcut with the slow way.
+- Next: Phase 14, only when the user asks.
