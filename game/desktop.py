@@ -18,7 +18,9 @@ from game.render.viewport import INTERNAL_SIZE, fit
 KEY = CLEAR                # the see-through color
 AVAILABLE = sys.platform == "win32"
 MIN_ZOOM = 2               # farther out the fellas are too small to enjoy
-HEADROOM = 14              # unzoomed pixels kept free above the farm for things that stand on it
+# Unzoomed pixels kept free above the farm, for what stands on its back row: the highest is a
+# fella with full hands and a bubble over them (tests/test_headroom.py).
+HEADROOM = 36
 GLIDE = 9                  # how fast the farm slides to a new place, per second
 
 if AVAILABLE:

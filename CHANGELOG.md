@@ -2,6 +2,7 @@
 
 ## 1.5.2
 
+- On the desktop, a fella's bubble over a full load no longer gets cut off at the top edge
 - Title screen and pause menu: an optional note about the CC Game Launcher, which keeps all CC
   games in one place. It only shows while the launcher is not installed, and "Not now" hides it
   for good. Tiny Plots never needs it
