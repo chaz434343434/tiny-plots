@@ -85,4 +85,10 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   World.walk_version, turn, zoom and sun). Moving things still go through Renderer.add.
   TaskBoard.scan repeats the rules of is_valid for plots: change both.
   tests/test_performance.py compares every shortcut with the slow way.
-- Next: Phase 14, only when the user asks.
+- Phase 14 done: version 1.0.0. `tools/build_release.py` builds dist/TinyPlots.exe from
+  TinyPlots.spec, runs it with a bare PATH, and packs the zip for players (PLAYERS.txt becomes its
+  README). Needs requirements-build.txt. Find files only with core/paths.resource_path.
+  A release: raise game/version.py, add to CHANGELOG.md, run tools/soak.py and the build.
+  BUG_URL in game/version.py is empty: "Report a bug" then only writes bug_report.txt.
+  Crashes go to crash.log next to the farm (main.py). tools/gen_icon.py makes the icon.
+- All phases of PLAN.md are done. Left: its stretch goals, itch.io upload, key remapping.

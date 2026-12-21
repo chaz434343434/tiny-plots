@@ -8,6 +8,7 @@ import pygame
 from game.render.palette import CREAM, INK, STRAW, WOOD
 from game.settings import AUTOSAVE_CHOICES, MENU_SIZES, Settings
 from game.ui.widgets import Button, Checkbox, Label, Panel, Slider
+from game.version import VERSION
 
 
 def nothing() -> None:
@@ -21,6 +22,7 @@ class Actions:
     new_farm: Callable[[], object] = nothing
     to_title: Callable[[], object] = nothing
     quit: Callable[[], object] = nothing
+    report_bug: Callable[[], object] = nothing
 
 
 def every(seconds: int) -> str:
@@ -63,6 +65,9 @@ class TitleScreen(ButtonColumn):
             small.blit(light, (1, 1))
             self._logo = pygame.transform.scale_by(small, 4)
         surface.blit(self._logo, self._logo.get_rect(midbottom=(self.rect.centerx, self.rect.y - 8)))
+        version = skin.font.render(VERSION, CREAM)
+        corner = surface.get_width() - 4, surface.get_height() - 4
+        surface.blit(version, version.get_rect(bottomright=corner))
         if self.message:
             image = skin.font.render(self.message, CREAM)
             box = image.get_rect(midtop=(self.rect.centerx, self.rect.bottom + 6)).inflate(8, 6)

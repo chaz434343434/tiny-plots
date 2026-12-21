@@ -5,7 +5,9 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-ACHIEVEMENTS_FILE = Path(__file__).resolve().parents[2] / "data" / "achievements.json"
+from game.core.paths import resource_path
+
+ACHIEVEMENTS_FILE = resource_path("data", "achievements.json")
 
 # Everything data/achievements.json may use as a counter.
 COUNTERS = ("harvested", "weeds_pulled", "gold_earned", "land_bought", "crops_unlocked",

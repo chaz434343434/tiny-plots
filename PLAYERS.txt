@@ -1,0 +1,29 @@
+TINY PLOTS
+A cozy little farm that works while you watch, or while you do something else.
+
+START
+  Unpack the zip, then double-click TinyPlots.exe. There is nothing to install.
+  Windows may say "Windows protected your PC", because the program is not signed.
+  If you trust where you got it, choose "More info", then "Run anyway".
+  The first start can take a few seconds.
+
+PLAY
+  Open Seeds, pick a crop and drag over your grass. Your fellas do the rest.
+  Little cards explain the next steps. Press G in the game for the guide.
+
+  Left click        use, pick, build
+  Right click, Esc  put away, close; Esc also pauses
+  W A S D           move the view (or drag with the middle mouse button)
+  Mouse wheel       zoom
+  Q E               turn the view
+  1 to 6            menus
+  F11               full screen
+
+YOUR FARM
+  It saves by itself every minute and when you quit. While the game is closed, your
+  fellas go on working for up to 8 hours. The Game menu shows where the farm is stored;
+  updates to the game keep it. To remove the game, delete TinyPlots.exe and that folder.
+
+SOMETHING WRONG?
+  Game menu, "Report a bug" writes bug_report.txt with details about your computer and
+  farm. Nothing is sent by itself. Send the file to whoever gave you the game.

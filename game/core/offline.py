@@ -8,15 +8,15 @@ The numbers in data/offline.json are tuned against real play (tests/test_offline
 import json
 from collections import Counter
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from game.core.clock import TICK_RATE
 from game.core.fella import FellaState
+from game.core.paths import resource_path
 from game.core.production import KEEP_LIMIT
 from game.core.sim import Simulation
 from game.core.tasks import FARM_TASKS, TaskType
 
-OFFLINE_FILE = Path(__file__).resolve().parents[2] / "data" / "offline.json"
+OFFLINE_FILE = resource_path("data", "offline.json")
 CARE = (TaskType.HARVEST, TaskType.WATER, TaskType.WEED, TaskType.CARRY)
 
 

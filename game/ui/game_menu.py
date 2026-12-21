@@ -43,7 +43,7 @@ def wrap(text: str, width: int, font: PixelFont) -> str:
 
 class GameMenu(Panel):
     def __init__(self, offset, size, info: SaveInfo, font: PixelFont, settings: Settings,
-                 guide, options, pause, on_close):
+                 guide, options, report_bug, pause, on_close):
         super().__init__(offset, size, "Game", on_close)
         inner = size[0] - 2 * self.PAD
         folder = wrap(str(info.folder), inner, font) if info.folder else "Nowhere"
@@ -51,12 +51,13 @@ class GameMenu(Panel):
             Label((self.PAD, 24), lambda: info.status, lambda: CLAY[0] if info.problem else WOOD[1]),
             Button((self.PAD, 37), (inner, 15), "Save now", info.save,
                    lambda: info.folder is not None),
-            Label((self.PAD, 58), 
-                  lambda: f"It also saves every {every(settings.autosave)}\nand when you quit.", WOOD[1]),
+            Label((self.PAD, 58), lambda: f"It also saves every {every(settings.autosave)}\n"
+                                          "and when you quit.", WOOD[1]),
             Label((self.PAD, 86), "Your farm is stored in:"),
             Label((self.PAD, 98), folder, WOOD[1]),
-            *(Button((self.PAD, size[1] - 61 + 18 * i), (inner, 15), text, action, tip=tip)
+            *(Button((self.PAD, size[1] - 79 + 18 * i), (inner, 15), text, action, tip=tip)
               for i, (text, action, tip) in enumerate((
                   ("Guide", guide, "All crops, recipes and\nfellas (key G)"),
                   ("Settings", options, "Sound, window and more"),
+                  ("Report a bug", report_bug, "Writes a file with details\nthat you can send"),
                   ("Pause", pause, "Also with Esc"))))])

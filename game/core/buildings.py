@@ -4,7 +4,9 @@ import json
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[2] / "data"
+from game.core.paths import resource_path
+
+DATA = resource_path("data")
 BUILDINGS_FILE = DATA / "buildings.json"
 DECORATIONS_FILE = DATA / "decorations.json"
 

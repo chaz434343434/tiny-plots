@@ -13,8 +13,9 @@ from pathlib import Path
 from random import Random
 
 from game.core.clock import TICK_RATE
+from game.core.paths import resource_path
 
-CROPS_FILE = Path(__file__).resolve().parents[2] / "data" / "crops.json"
+CROPS_FILE = resource_path("data", "crops.json")
 
 
 class CropState(Enum):

@@ -7,9 +7,10 @@ from pathlib import Path
 
 import pygame
 
+from game.core.paths import resource_path
 from game.render.palette import INK
 
-ASSETS = Path(__file__).resolve().parents[2] / "assets"
+ASSETS = resource_path("assets")
 STACKS_DIR = ASSETS / "stacks"
 ANGLE_STEPS = 32           # baked views per full turn (11.25 degrees each)
 TILT = 0.75                # camera tilt: how much ground depth is squashed

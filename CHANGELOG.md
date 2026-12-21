@@ -1,0 +1,14 @@
+# Changelog
+
+## 1.0.0
+
+First release.
+
+- Five crops, fellas that plant, water, weed, harvest and deliver by themselves
+- Land to buy, crops to unlock, 18 goals
+- Mill, jam press, cellar, beehive, tree tap, sprinkler, workshop and cottage
+- Five kinds of fellas to make, each with their own strengths
+- Decorations that make the farm cozier and raise prices
+- Day and night, lantern light, a view that turns and zooms
+- Saves by itself, keeps backups, and the farm works for up to 8 hours while you are away
+- Music and sounds, settings, tutorial cards and an in-game guide

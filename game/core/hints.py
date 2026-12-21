@@ -4,10 +4,11 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from game.core.paths import resource_path
 from game.core.progression import COUNTERS, HINT_COUNTERS
 from game.core.sim import Simulation
 
-HINTS_FILE = Path(__file__).resolve().parents[2] / "data" / "hints.json"
+HINTS_FILE = resource_path("data", "hints.json")
 EXPERIENCED = 50           # harvests after which a farm from before the tutorial skips it
 
 

@@ -9,9 +9,10 @@ from pathlib import Path
 from game.core.clock import TICK_RATE
 from game.core.economy import Inventory
 from game.core.pathfind import Pathfinder
+from game.core.paths import resource_path
 from game.core.tasks import JOBS, Task, TaskBoard, TaskType
 
-DATA = Path(__file__).resolve().parents[2] / "data"
+DATA = resource_path("data")
 FELLAS_FILE = DATA / "fellas.json"
 TYPES_FILE = DATA / "fella_types.json"
 REST_TICKS = TICK_RATE // 2    # pause before looking again when there is no work

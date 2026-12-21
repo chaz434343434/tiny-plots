@@ -69,7 +69,8 @@ class GameUi:
             "Shop": Shop(spot, size, sim, self.tools, art, self.close),
             "Goals": GoalsMenu(spot, size, sim, self.close),
             "Game": GameMenu(spot, size, self.saving, self.skin.font, self.settings,
-                             self.show_guide, self.show_settings, self.show_pause, self.close),
+                             self.show_guide, self.show_settings,
+                             self.actions.report_bug, self.show_pause, self.close),
             "Make": MakeMenu(spot, size, sim, art, self.close)}    # no toolbar button
         if old:
             self.menus["Fellas"].select(old["Fellas"].selected)

@@ -7,8 +7,9 @@ from pathlib import Path
 
 from game.core.clock import TICK_RATE
 from game.core.crop import CropType
+from game.core.paths import resource_path
 
-PRODUCTS_FILE = Path(__file__).resolve().parents[2] / "data" / "products.json"
+PRODUCTS_FILE = resource_path("data", "products.json")
 
 
 @dataclass(frozen=True)

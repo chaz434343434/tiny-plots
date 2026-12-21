@@ -2,19 +2,19 @@
 
 import json
 from collections import Counter, deque
-from pathlib import Path
 
 from game.core.clock import TICK_RATE
 from game.core.economy import Economy, load_items
 from game.core.fella import Fella, FellaRules, FellaType, load_fella_rules, load_fella_types
 from game.core.leisure import Leisure
 from game.core.pathfind import Pathfinder
+from game.core.paths import resource_path
 from game.core.production import KEEP_LIMIT, OUTPUT_LIMIT, Production, Recipe, reserved_items
 from game.core.progression import Progression
 from game.core.tasks import JOBS, TaskBoard, TaskType
 from game.core.world import World
 
-DATA = Path(__file__).resolve().parents[2] / "data"
+DATA = resource_path("data")
 START_FILE = DATA / "start.json"
 SHOP_FILE = DATA / "shop.json"
 

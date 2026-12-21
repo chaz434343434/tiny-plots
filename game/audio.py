@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pygame
 
+from game.core.paths import resource_path
 from game.settings import Settings
 
-AUDIO = Path(__file__).resolve().parents[1] / "assets" / "audio"
+AUDIO = resource_path("assets", "audio")
 SONGS = ("music_day", "music_night")
 FADE_SECONDS = 4.0
 # Shortest time between two plays of the same effect, so a busy farm is not a racket.

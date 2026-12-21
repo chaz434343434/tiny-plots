@@ -13,6 +13,7 @@ from game.audio import Audio
 from game.core.clock import NS_PER_SECOND, TICK_RATE, FixedClock
 from game.core.hints import Hints
 from game.core.offline import catch_up
+from game.core.paths import resource_path
 from game.core.save import SaveStore
 from game.core.sim import Simulation
 from game.render.camera import PAN_SPEED, ZOOMS, Camera
@@ -25,6 +26,7 @@ from game.render.stack import StackSprite
 from game.render.viewport import (INTERNAL_SIZE, fit, present, ui_layout, window_to_internal,
                                   window_to_ui)
 from game.render.world_view import WorldView, load_item_sprites
+from game.report import open_report, write_report
 from game.settings import MENU_SIZES, Settings, SettingsFile
 from game.ui.game_menu import SaveInfo
 from game.ui.root import MENU_WIDTH, MENUS, GameUi
@@ -84,6 +86,7 @@ class App:
         pygame.init()
         self.window = pygame.Window(TITLE, WINDOW_SIZE, resizable=True, hidden=hidden)
         self.window.minimum_size = INTERNAL_SIZE
+        self.window.set_icon(pygame.image.load(resource_path("assets", "ui", "icon.png")))
         self.hidden = hidden
         self.internal = pygame.Surface(INTERNAL_SIZE)
         self.menus_image: pygame.Surface | None = None     # only when menus are smaller
@@ -93,7 +96,8 @@ class App:
         self.settings = settings_file.load() if settings_file else Settings()
         self.settings_applied = Settings()
         self.settings_written = replace(self.settings)
-        self.audio = Audio(self.settings, enabled=not hidden)
+        self.audio = Audio(self.settings, enabled=not hidden
+                           or os.environ.get("SDL_AUDIODRIVER") == "dummy")
         self.night = NightLight(INTERNAL_SIZE)
         self.turn_wait = 0.0       # seconds until a held Q or E turns the view again
         self.draw_ms = 0.0
@@ -122,8 +126,8 @@ class App:
         self.save_in = self.settings.autosave
         self.hints = Hints(sim, extra.get("hint"))
         self.ui = GameUi(sim, items, self.saving, self.settings,
-                         Actions(self.play, self.new_farm, self.to_title, self.quit), self.hints,
-                         self.audio.play)
+                         Actions(self.play, self.new_farm, self.to_title, self.quit, self.report_bug),
+                         self.hints, self.audio.play)
         # A little off center, so neither an open menu nor a hint covers the first farm.
         self.camera = Camera(self.view.bounds[0] / 2 - 18, self.view.bounds[1] / 2 + 12, zoom=2)
         self.restore_view(extra.get("view"))
@@ -171,6 +175,17 @@ class App:
 
     def quit(self) -> None:
         self.running = False
+
+    def report_bug(self) -> None:
+        """Write the report and open it for the player to fill in."""
+        if self.store is None:
+            self.ui.hud.say("Not while saving is off", 4)
+            return
+        try:
+            open_report(write_report(self.store.folder, self.sim, self.settings,
+                                     self.window.size, self.tick_ms, self.draw_ms))
+        except OSError:
+            self.ui.hud.say("Could not write the report!", 6)
 
     def apply_settings(self) -> None:
         """Whatever changed takes effect at once. Audio and menus read the settings directly."""
