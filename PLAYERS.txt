@@ -11,9 +11,12 @@ PLAY
   Open Seeds, pick a crop and drag over your grass. Your fellas do the rest.
   Little cards explain the next steps. Press G in the game for the guide.
 
+  The farm sits right on your desktop. Drag it with the left mouse button to move it. Its
+  menus appear when the mouse is over it. Prefer a window? Game menu, Settings.
+
   Left click        use, pick, build
   Right click, Esc  put away, close; Esc also pauses
-  W A S D           move the view (or drag with the middle mouse button)
+  W A S D           move the view (or drag with the middle mouse button), if it does not all fit
   Mouse wheel       zoom
   Q E               turn the view
   1 to 6            menus

@@ -6,9 +6,12 @@ from dataclasses import replace
 
 # Without this, Windows display scaling (125%, 150%...) stretches and blurs the window.
 os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
+# The click that brings the game to the front already counts.
+os.environ.setdefault("SDL_MOUSE_FOCUS_CLICKTHROUGH", "1")
 
 import pygame
 
+from game import desktop
 from game.audio import Audio
 from game.core.clock import NS_PER_SECOND, TICK_RATE, FixedClock
 from game.core.hints import Hints
@@ -17,17 +20,18 @@ from game.core.paths import resource_path
 from game.core.save import SaveStore
 from game.core.sim import Simulation
 from game.render.camera import PAN_SPEED, ZOOMS, Camera
+from game.render.cutout import Cutout
 from game.render.daylight import NightLight, day_share, sun_shear
 from game.render.fella_view import FellaView
 from game.render.palette import CREAM, INK, VOID
 from game.render.particles import Particles
 from game.render.renderer import Renderer
-from game.render.stack import StackSprite
+from game.render.stack import TILT, StackSprite
 from game.render.viewport import (INTERNAL_SIZE, fit, present, ui_layout, window_to_internal,
                                   window_to_ui)
 from game.render.world_view import WorldView, load_item_sprites
 from game.report import open_report, write_report
-from game.settings import MENU_SIZES, Settings, SettingsFile
+from game.settings import DESKTOP_SIZES, MENU_SIZES, Settings, SettingsFile
 from game.ui.game_menu import SaveInfo
 from game.ui.root import MENU_WIDTH, MENUS, GameUi
 from game.ui.screens import Actions
@@ -38,6 +42,9 @@ WINDOW_SIZE = (1280, 720)
 SLOW_TICK_MS = 0.5 * 1000 / TICK_RATE     # half the time there is for one tick
 WARN_EVERY = 60 * TICK_RATE
 EVENING, MORNING = 0.68, 0.98             # shares of the day between which night music plays
+DESKTOP_FPS, RESTING_FPS = 60, 30          # the farm on the desktop must not cost much
+AWAKE_SECONDS = 2.5        # on the desktop, menus stay this long after the mouse left
+CARRY_DISTANCE = 6         # moving the mouse less than this is a click, not a drag
 MAX_FPS = 120  # rendering cap; logic speed does not depend on it
 
 ZOOM_KEYS = {pygame.K_EQUALS: 1, pygame.K_PLUS: 1, pygame.K_KP_PLUS: 1,
@@ -81,13 +88,26 @@ class RateMeter:
 class App:
     def __init__(self, max_fps: int = MAX_FPS, hidden: bool = False,
                  store: SaveStore | None = None, settings_file: SettingsFile | None = None,
-                 title: bool = False, sim: Simulation | None = None):
-        """Without a store the game starts fresh (or with `sim`) and never touches the disk."""
+                 title: bool = False, sim: Simulation | None = None,
+                 on_desktop: bool | None = None):
+        """Without a store the game starts fresh (or with `sim`) and never touches the disk.
+        `on_desktop` allows living on the desktop; by default where Windows can show it."""
         pygame.init()
-        self.window = pygame.Window(TITLE, WINDOW_SIZE, resizable=True, hidden=hidden)
+        self.window = pygame.Window(TITLE, WINDOW_SIZE, resizable=True, hidden=True)
         self.window.minimum_size = INTERNAL_SIZE
         self.window.set_icon(pygame.image.load(resource_path("assets", "ui", "icon.png")))
         self.hidden = hidden
+        self.can_overlay = (desktop.AVAILABLE and not hidden if on_desktop is None else on_desktop)
+        self.overlay = False       # living on the desktop right now
+        self.offset = (0, 0)       # of the farm from the middle of the window, in game pixels
+        self.awake = 3 * AWAKE_SECONDS
+        self.whole = True          # zoomed out as far as it goes; stays so when the farm grows
+        self.framed: tuple = ()    # which land is framed
+        self.farm = pygame.Rect(0, 0, 1, 1)
+        self.carry: tuple | None = None        # [mouse and farm on the desktop at the start]
+        self.carried = False
+        self.place_in = 0.0
+        self.cutout = Cutout()
         self.internal = pygame.Surface(INTERNAL_SIZE)
         self.menus_image: pygame.Surface | None = None     # only when menus are smaller
         self.clock = FixedClock()
@@ -114,12 +134,14 @@ class App:
             self.ui.show_title(loaded is not None)
         else:
             self.play()
+        if not hidden:
+            self.window.show()
 
     def start(self, sim: Simulation, extra: dict) -> None:
         """Show this farm."""
         self.sim = sim
         items = load_item_sprites(sim.economy.items)
-        self.view = WorldView(sim.world, items, sim.production)
+        self.view = WorldView(sim.world, items, sim.production, sim.economy.storage)
         self.view.poll_seconds = 1 / TICK_RATE
         self.fella_view = FellaView(sim, items)
         self.saving = SaveInfo(self.store.folder if self.store else None, self.save)
@@ -136,7 +158,102 @@ class App:
         self.hovered = None        # the Tile under the mouse, if any
         self.dragging = False      # a tool is being dragged across the world
         self.warn_at = 0           # earliest tick for the next slowness warning
+        self.framed, self.whole = (), True
+        self.carry = None
         self.apply_settings()
+        self.set_look()
+
+    # On the desktop
+
+    def set_overlay(self, on: bool) -> None:
+        """Turn the window into a part of the desktop, or back into a window."""
+        self.overlay = on
+        if not self.hidden:
+            self.window.borderless, self.window.resizable = on, not on
+            desktop.see_through(self.window.handle, on)
+        if not on:
+            self.window.always_on_top = False
+            self.window.size = WINDOW_SIZE
+            self.window.position = pygame.WINDOWPOS_CENTERED
+        self.set_look()
+
+    def set_look(self) -> None:
+        self.view.island = self.overlay
+        self.renderer.cutout = self.cutout if self.overlay else None
+        self.view.void = desktop.KEY if self.overlay else VOID
+        self.ui.dims, self.ui.resting = not self.overlay, False
+
+    def place_window(self) -> None:
+        settings = self.settings
+        rect, self.offset = desktop.window_rect(
+            settings.desktop_spot, DESKTOP_SIZES.index(settings.desktop_size), desktop.work_areas())
+        if self.window.size != rect.size:
+            self.window.size = rect.size
+        if not self.hidden:
+            if self.window.position != rect.topleft:
+                self.window.position = rect.topleft
+            if self.window.always_on_top != settings.on_top:
+                self.window.always_on_top = settings.on_top
+        self.place_in = 2.0
+
+    def room(self) -> pygame.Rect:
+        """The part of the window for the farm: beside an open menu, above toolbar and hints."""
+        room = pygame.Rect((0, 0), INTERNAL_SIZE)
+        if self.ui.menu or self.settings.desktop_spot is None:
+            room.height -= 24
+        if self.ui.hint_shown:                 # also while resting, or the farm would hop
+            scale, _ = ui_layout(self.window.size, self.smaller)
+            room.height = self.ui.hint_card.rect.y * scale // fit(self.window.size)[0]
+        if self.ui.menu:
+            scale, _ = ui_layout(self.window.size, self.smaller)
+            room.left = (MENU_WIDTH + 8) * scale // fit(self.window.size)[0]
+            room.width = INTERNAL_SIZE[0] - room.left
+        return room
+
+    def frame_farm(self, seconds: float) -> None:
+        """On the desktop the farm always fills its place; there is no empty land to get lost in."""
+        self.place_in -= seconds
+        if self.place_in <= 0 and not self.carry:          # a screen may have changed
+            self.place_window()
+        self.view.offer = self.ui.tools.tool is Tool.LAND
+        land, first = (self.sim.world.walk_version, self.view.offer), not self.framed
+        if land != self.framed and not self.dragging:      # hold still while land is dragged over
+            self.framed, self.farm = land, self.view.shown_land()
+        room = self.room()
+        closest = desktop.best_zoom(self.farm, room)
+        if self.whole or self.camera.zoom < closest:
+            self.camera.zoom, self.whole = closest, True
+        if not self.dragging:
+            desktop.frame(self.camera, self.farm, room, (0, 0) if self.ui.menu else self.offset,
+                          None if first or self.carried else seconds)
+        looking = (pygame.mouse.get_focused() or self.ui.menu or self.ui.popup or self.show_debug
+                   or self.carry or self.ui.tools.tool is not Tool.NONE)
+        self.awake = max(self.awake, AWAKE_SECONDS) if looking else self.awake - seconds
+        self.ui.resting = self.awake <= 0
+
+    def start_carry(self) -> None:
+        """The farm can be picked up and put anywhere on the desktop."""
+        left, right, top, bottom = desktop.extent(self.camera, self.farm)
+        scale = fit(self.window.size)[0]
+        vx, vy = self.camera.to_view(self.camera.x, self.camera.y)
+        zoom = self.camera.zoom                # the middle as desktop.frame sees it
+        cx = round((left + right) / 2 - vx * zoom + INTERNAL_SIZE[0] / 2)
+        cy = round((top + bottom) / 2 - vy * zoom * TILT + INTERNAL_SIZE[1] / 2)
+        window, _ = desktop.window_rect(self.settings.desktop_spot, DESKTOP_SIZES.index(
+            self.settings.desktop_size), desktop.work_areas())
+        room = self.room()
+        x = window.x + cx * scale if right - left <= room.width else window.centerx
+        y = window.y + cy * scale if bottom - top <= room.height else window.centery
+        self.carry, self.carried = (desktop.cursor(), (x, y)), False
+
+    def move_carry(self) -> None:
+        if self.carry is None:
+            return
+        (mx, my), (x, y) = self.carry
+        nx, ny = desktop.cursor()
+        if self.carried or max(abs(nx - mx), abs(ny - my)) >= CARRY_DISTANCE:
+            self.carried = True
+            self.settings.desktop_spot = [x + nx - mx, y + ny - my]
 
     # Title screen and settings
 
@@ -197,6 +314,11 @@ class App:
                 self.window.set_fullscreen(True)
             else:
                 self.window.set_windowed()
+        overlay = self.can_overlay and settings.desktop and not settings.fullscreen
+        if overlay != self.overlay:
+            self.set_overlay(overlay)
+        if overlay:
+            self.place_window()
         self.settings_applied = replace(settings)
 
     def write_settings(self) -> None:
@@ -244,9 +366,13 @@ class App:
         elif event.type == pygame.MOUSEBUTTONUP and event.button == pygame.BUTTON_LEFT:
             self.dragging = False
             self.ui.release()
+            carry, self.carry = self.carry, None
+            if carry and not self.carried:
+                self.look_at(self.mouse_pos())
+            self.carried = False
         elif event.type == pygame.MOUSEWHEEL:
             if not self.ui.wheel(self.ui_mouse(), event.y) and not self.ui.popup:
-                self.camera.step_zoom(event.y, self.mouse_pos())
+                self.zoom_view(event.y, self.mouse_pos())
         elif event.type == pygame.MOUSEMOTION and event.buttons[1] and not self.ui.popup:
             scale, _ = fit(self.window.size)
             self.camera.pan(-event.rel[0] / scale, -event.rel[1] / scale)
@@ -264,12 +390,17 @@ class App:
         elif key == pygame.K_g:
             self.ui.show_guide()
         elif key in ZOOM_KEYS:
-            self.camera.step_zoom(ZOOM_KEYS[key])
+            self.zoom_view(ZOOM_KEYS[key])
         elif key in TURN_KEYS:
             self.camera.rotate(TURN_KEYS[key])
             self.turn_wait = TURN_DELAY
         elif 0 <= key - pygame.K_1 < len(MENUS):
             self.ui.toggle(MENUS[key - pygame.K_1])
+
+    def zoom_view(self, steps: int, around: tuple[int, int] | None = None) -> None:
+        self.camera.step_zoom(steps, around)
+        if self.overlay:                       # frame_farm stops it from going too far out
+            self.whole = self.camera.zoom <= desktop.best_zoom(self.farm, self.room())
 
     def press(self) -> None:
         """A left click. The UI gets it first; only clicks it leaves reach the world."""
@@ -281,6 +412,15 @@ class App:
             if self.hovered:
                 self.dragging = True
                 self.use_tool()
+            return
+        if self.overlay:                       # a click or the start of a drag; see MOUSEBUTTONUP
+            self.start_carry()
+        else:
+            self.look_at(pos)
+
+    def look_at(self, pos: tuple[int, int] | None) -> None:
+        """Open the menu of whatever was clicked."""
+        if pos is None:
             return
         fella = self.fella_view.fella_at(self.camera, pos)
         if fella:
@@ -354,7 +494,7 @@ class App:
     def draw(self, alpha: float) -> None:
         """Draw one frame. `alpha` blends moving things between two ticks."""
         start = time.perf_counter()
-        self.internal.fill(VOID)
+        self.internal.fill(self.view.void)
         tools = self.ui.tools
         ok = None
         if self.hovered and tools.tool is not Tool.NONE:
@@ -365,8 +505,12 @@ class App:
         self.fella_view.queue(self.renderer, alpha, self.view.sun)
         self.renderer.flush(self.internal)
         self.particles.draw(self.internal, self.camera)
+        if self.overlay:
+            self.cutout.take(self.internal)
         self.night.apply(self.internal, time_of_day, self.view.lamps(self.camera),
                          self.camera.zoom)
+        if self.overlay:
+            self.cutout.restore(self.internal)
         self.draw_menus()
         self.draw_ms += ((time.perf_counter() - start) * 1000 - self.draw_ms) * 0.05
         if self.show_debug:
@@ -434,7 +578,13 @@ class App:
             elapsed = (now - last) / NS_PER_SECOND
             last = now
             self.move_with_keys(elapsed)
-            self.camera.clamp(self.view.bounds)
+            self.move_carry()
+            if self.settings != self.settings_applied:
+                self.apply_settings()
+            if self.overlay:
+                self.frame_farm(elapsed)
+            else:
+                self.camera.clamp(self.view.bounds)
             self.update_hover()
             if not self.ui.paused:
                 for _ in range(ticks):
@@ -443,8 +593,6 @@ class App:
                 self.particles.update(elapsed)
             self.view.update(elapsed)
             self.ui.update(elapsed)
-            if self.settings != self.settings_applied:
-                self.apply_settings()
             if not pygame.mouse.get_pressed()[0]:              # not at every step of a slider
                 self.write_settings()
             share = day_share(self.sim.ticks / TICK_RATE)
@@ -463,7 +611,10 @@ class App:
             self.tps.add(ticks, now)
             if seconds is not None and now - start >= seconds * NS_PER_SECOND:
                 self.running = False
-            limiter.tick(self.max_fps)  # 0 means no cap
+            fps = self.max_fps         # 0 means no cap
+            if fps and self.overlay:
+                fps = min(fps, RESTING_FPS if self.ui.resting else DESKTOP_FPS)
+            limiter.tick(fps)
         self.write_settings()
         if not self.ui.on_title:        # there the farm is saved already, and rests since then
             self.save()                 # not after a crash: the last autosave is safer then

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- The farm lives on your desktop: no window, no empty land, only your farm. Drag it anywhere
+- Land for sale shows up around the farm while you are buying
+- Settings: live on the desktop or in a window, stay above other windows, size
+- Storage crates show what is really in them
+
 ## 1.0.1
 
 - Settings has a "Restart tutorial" button

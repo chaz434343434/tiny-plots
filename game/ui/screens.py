@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import pygame
 
 from game.render.palette import CREAM, INK, STRAW, WOOD
-from game.settings import AUTOSAVE_CHOICES, MENU_SIZES, Settings
+from game.settings import AUTOSAVE_CHOICES, DESKTOP_SIZES, MENU_SIZES, Settings
 from game.ui.widgets import Button, Checkbox, Label, Panel, Slider
 from game.version import VERSION
 
@@ -97,7 +97,7 @@ class NewFarmQuestion(Panel):
 class SettingsPanel(Panel):
     def __init__(self, settings: Settings, on_close, restart_tutorial=nothing):
         width = 220
-        super().__init__((0, 0), (width, 207), "Settings", on_close)
+        super().__init__((0, 0), (width, 254), "Settings", on_close)
         self.settings, self.restart_tutorial, self.restarted = settings, restart_tutorial, False
         inner = width - 2 * self.PAD
         rows, y = [], 23
@@ -110,6 +110,8 @@ class SettingsPanel(Panel):
             y += 15
         y += 3
         for text, name, tip in (
+                ("Live on the desktop", "desktop", "No window: just your farm on\nyour screen. Drag it anywhere"),
+                ("Stay above other windows", "on_top", "For the farm on the desktop"),
                 ("Full screen", "fullscreen", "Key: F11"),
                 ("Reduced motion", "reduced_motion", "No swaying plants, ripples\nor flying particles"),
                 ("Tutorial hints", "hints", "The cards for new farmers")):
@@ -122,6 +124,10 @@ class SettingsPanel(Panel):
                            lambda: "Tutorial restarted" if self.restarted else "Restart tutorial",
                            self._restart, lambda: not self.restarted,
                            tip="Shows all cards again.\nYour farm stays as it is"))
+        y += 19
+        rows.append(Button((self.PAD, y), (inner, 16),
+                           lambda: f"Size on the desktop: {settings.desktop_size}",
+                           lambda: self._next("desktop_size", DESKTOP_SIZES)))
         y += 19
         rows += [Button((self.PAD, y), (inner, 16), lambda: f"Menu size: {settings.menu_size}",
                         lambda: self._next("menu_size", MENU_SIZES),

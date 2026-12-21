@@ -36,7 +36,7 @@ def run(args: argparse.Namespace) -> None:
     hidden = args.smoke is not None
     max_fps = 0 if args.uncapped else MAX_FPS
     if args.stress:
-        app = App(max_fps=max_fps, hidden=hidden, sim=stress_farm())
+        app = App(max_fps=max_fps, hidden=hidden, sim=stress_farm(), on_desktop=False)
         app.show_debug, app.settings.hints = True, False
         app.camera.zoom = 1                    # the most to draw
     else:

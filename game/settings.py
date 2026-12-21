@@ -8,6 +8,8 @@ from game.core.save import write_safely
 
 MENU_SIZES = ("Large", "Medium", "Small")
 AUTOSAVE_CHOICES = (30, 60, 120, 300)      # seconds
+DESKTOP_SIZES = ("Large", "Medium", "Small")
+CHOICES = {"menu_size": MENU_SIZES, "autosave": AUTOSAVE_CHOICES, "desktop_size": DESKTOP_SIZES}
 
 
 @dataclass
@@ -20,6 +22,10 @@ class Settings:
     autosave: int = 60
     reduced_motion: bool = False
     hints: bool = True
+    desktop: bool = True                   # no window, just the farm (see game/desktop.py)
+    on_top: bool = True
+    desktop_size: str = "Medium"
+    desktop_spot: list | None = None       # middle of the farm on the desktop
 
     def __post_init__(self):
         """Anything odd in the file goes back to its default."""
@@ -30,9 +36,11 @@ class Settings:
                     and 0 <= value <= 1
             elif field.type in (bool, "bool"):
                 fine = isinstance(value, bool)
+            elif field.name == "desktop_spot":
+                fine = value is None or (isinstance(value, list) and len(value) == 2
+                                         and all(type(n) is int and abs(n) < 10**6 for n in value))
             else:
-                choices = MENU_SIZES if field.name == "menu_size" else AUTOSAVE_CHOICES
-                fine = not isinstance(value, bool) and value in choices
+                fine = not isinstance(value, bool) and value in CHOICES[field.name]
             if not fine:
                 setattr(self, field.name, field.default)
 

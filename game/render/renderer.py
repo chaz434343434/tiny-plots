@@ -6,6 +6,7 @@ from operator import itemgetter
 import pygame
 
 from game.render.camera import Camera
+from game.render.cutout import Cutout
 from game.render.stack import TILT, IconSprite, StackSprite
 
 # Flat ground, shadows on it, markers, then standing things.
@@ -22,6 +23,7 @@ class Renderer:
         self.backdrop: tuple[pygame.Surface, int, int] | None = None
         self.still: list[tuple] = []
         self.drawn = 0
+        self.cutout: Cutout | None = None      # set when nothing may fall beside the land
 
     def add(self, sprite: StackSprite | IconSprite, x: float, y: float, angle: float = 0,
             layer: int = OBJECTS, lean: int = 0, flip: bool = False, lift: int = 0,
@@ -49,6 +51,12 @@ class Renderer:
         if self.backdrop:
             image, left, top = self.backdrop
             surface.blit(image, (left + ox, top + oy))
+        if self.cutout:                        # shadows end where the land ends
+            split = next((i for i, e in enumerate(entries) if e[0] > SHADOWS), len(entries))
+            self.cutout.take(surface)
+            surface.fblits([(e[3], (e[4] + ox, e[5] + oy)) for e in entries[:split]])
+            self.cutout.restore(surface)
+            entries = entries[split:]
         x0, y0 = -ox, -oy
         x1, y1 = x0 + surface.get_width(), y0 + surface.get_height()
         blits = [(image, (left + ox, top + oy))

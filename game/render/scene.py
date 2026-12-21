@@ -13,7 +13,8 @@ import pygame
 
 from game.core.tile import Tile
 from game.render.camera import Camera
-from game.render.palette import VOID
+from game.render.cutout import Cutout
+from game.render.palette import SOIL
 from game.render.renderer import OBJECTS, Renderer
 from game.render.stack import TILT, WAVES, StackSprite
 from game.render.viewport import INTERNAL_SIZE
@@ -23,6 +24,7 @@ SWAY_HEIGHT = 6            # crops with more slices than this move in the wind
 MARGIN = 56                # the picture is this many pixels larger than the screen on each side
 REACH = 40                 # unzoomed pixels that things outside may still stick into the picture
 MANY = 24                  # with more changed spots than this, repaint everything
+SLAB = 6                   # unzoomed pixels of earth below the edge of an island
 NOWHERE = pygame.Rect(0, 0, 0, 0)
 
 
@@ -44,10 +46,11 @@ class _Plot:
 class _Standing:
     """A building."""
 
-    __slots__ = ("sprite", "sway", "x", "y", "vx", "vy", "sx", "sy", "key", "entry")
+    __slots__ = ("sprite", "crate", "sway", "x", "y", "vx", "vy", "sx", "sy", "key", "entry")
 
     def __init__(self, sprite: StackSprite, sway: int, x: float, y: float, vx, vy, sx, sy):
         self.sprite, self.sway, self.x, self.y = sprite, sway, x, y
+        self.crate = None                      # the Building, if it shows the storage
         self.vx, self.vy, self.sx, self.sy = vx, vy, sx, sy
         self.key = self.entry = None
 
@@ -67,6 +70,10 @@ class Scene:
         self.ground_rects: list[pygame.Rect] = []
         self.shadows: list = []
         self.shadow_rects: list[pygame.Rect] = []
+        self.slabs: list = []                  # earth below the edge, when drawn as an island
+        self.slab_rects: list[pygame.Rect] = []
+        self._slab_images: dict[tuple, pygame.Surface] = {}
+        self.cutout = Cutout()
         self.rebuilds = 0
 
     def show(self, renderer: Renderer) -> None:
@@ -74,7 +81,8 @@ class Scene:
         view, camera = self.view, renderer.camera
         ox, oy = camera.view_to_screen(0, 0)
         screen = pygame.Rect((-ox, -oy), INTERNAL_SIZE)
-        key = (camera.turn, camera.zoom, view.world.walk_version, view.sun)
+        key = (camera.turn, camera.zoom, view.world.walk_version, view.sun,
+               view.island, view.offer)
         if key != self.key or not self.area.contains(screen):
             self._rebuild(camera, screen)
             self.key = key
@@ -104,6 +112,8 @@ class Scene:
                 if not reach.collidepoint(sx, sy):
                     continue
                 index = ty * world.width + tx
+                if not view.shows(world.tiles[index]):
+                    continue
                 plot = _Plot(world.tiles[index], index, vx, vy, sx, sy)
                 tuft = view.tufts.get((tx, ty)) if plot.tile.occupant is None else None
                 if tuft:
@@ -128,6 +138,8 @@ class Scene:
                 continue
             sprite = view._stack_of(building)
             self.standing.append(_Standing(sprite, building.type.sway, x, y, vx, vy, sx, sy))
+            if building.type.stores and view.storage is not None:
+                self.standing[-1].crate = building
             if view.sun:
                 image, px, py = sprite.shadow(view.sun).bake(degrees, zoom)
                 self.shadows.append((image, (sx - px, sy - py)))
@@ -135,7 +147,35 @@ class Scene:
         if self.picture is None or self.picture.get_size() != area.size:
             self.picture = pygame.Surface(area.size)
         self._poll(paint=False)
+        self._set_slabs()
         self._paint(area)
+
+    def _set_slabs(self) -> None:
+        self.slabs, self.slab_rects = [], []
+        if not self.view.island:
+            return
+        shown = {(p.tile.x, p.tile.y) for p in self.plots}
+        for p in self.plots:
+            x, y = p.tile.x, p.tile.y
+            if {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)} <= shown:
+                continue
+            flat, px, py = self.view.ground[p.index][1].bake(self.degrees, self.zoom)
+            key = self.degrees, self.zoom
+            if key not in self._slab_images:
+                self._slab_images[key] = self._slab(flat)
+            place = p.sx - px, p.sy - py
+            self.slabs.append((self._slab_images[key], place))
+            self.slab_rects.append(self._slab_images[key].get_rect(topleft=place))
+
+    def _slab(self, flat: pygame.Surface) -> pygame.Surface:
+        """The shape of a ground tile, pulled down: light earth above dark earth."""
+        shape, deep = pygame.mask.from_surface(flat), SLAB * self.zoom
+        image = pygame.Surface((flat.get_width(), flat.get_height() + deep), pygame.SRCALPHA)
+        for color, low, high in ((SOIL[0], deep, deep // 2), (SOIL[1], deep // 2, 0)):
+            layer = shape.to_surface(setcolor=color, unsetcolor=(0, 0, 0, 0))
+            for y in range(low, high, -1):
+                image.blit(layer, (0, y))
+        return image
 
     def _place(self, vx: float, vy: float) -> tuple[int, int]:
         """The same rounding as Camera.view_to_screen."""
@@ -204,6 +244,10 @@ class Scene:
                 objects.append(p.tuft_entry)
         wave = 0 if still else int(view.seconds * 5) % WAVES
         for s in self.standing:
+            if s.crate:
+                sprite = view.crate_look(s.crate)
+                if sprite is not s.sprite:
+                    s.sprite, s.key = sprite, None
             key = (view.wind(s.x, s.y, s.sway) if s.sway else 0, wave if s.sprite.ripple else 0)
             if key != s.key:
                 s.key = key
@@ -241,8 +285,14 @@ class Scene:
             return
         picture, left, top = self.picture, self.area.x, self.area.y
         picture.set_clip(rect.move(-left, -top))
-        picture.fill(VOID)
-        for things, rects in ((self.ground, self.ground_rects), (self.shadows, self.shadow_rects)):
+        picture.fill(self.view.void)
+        for things, rects in ((self.slabs, self.slab_rects), (self.ground, self.ground_rects),
+                              (self.shadows, self.shadow_rects)):
+            if things is self.shadows and self.view.island:    # no shadows in thin air
+                spot = picture.subsurface(rect.move(-left, -top))
+                self.cutout.take(spot)
             found = (things[i] for i in rect.collidelistall(rects))
             picture.fblits([(image, (x - left, y - top)) for image, (x, y) in found])
         picture.set_clip(None)
+        if self.view.island:
+            self.cutout.restore(spot)

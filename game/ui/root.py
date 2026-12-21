@@ -25,7 +25,7 @@ from game.ui.make_menu import MakeMenu
 from game.ui.screens import Actions, NewFarmQuestion, PauseMenu, SettingsPanel, TitleScreen, nothing
 from game.ui.seed_menu import SeedMenu
 from game.ui.shop import Shop
-from game.ui.tools import WorldTools
+from game.ui.tools import Tool, WorldTools
 from game.ui.widgets import Button, Container, Panel, Skin, draw_tooltip
 
 MENU_WIDTH = 166
@@ -49,6 +49,8 @@ class GameUi:
         self.tools = WorldTools(sim, self.hud.say)
         self.hint_card = HintCard(hints, self.skin.font) if hints else None
         self.hint_shown = False
+        self.resting = False       # on the desktop, nobody is looking: show only the farm
+        self.dims = True           # darken the farm behind the pause menu
         self.menu: str | None = None
         self.menus: dict[str, Panel] = {}
         self._dim: pygame.Surface | None = None
@@ -173,6 +175,8 @@ class GameUi:
 
     @property
     def _base_layers(self) -> list[Container]:
+        if self.resting:
+            return []
         menu = [self.menus[self.menu]] if self.menu else []
         card = [self.hint_card] if self.hint_shown else []
         return [*menu, self.toolbar, *card, self.hud]
@@ -182,7 +186,7 @@ class GameUi:
     def contains(self, pos) -> bool:
         if self.popup:
             return pos is not None
-        return pos is not None and (self.hud.contains(pos) or any(
+        return pos is not None and not self.resting and (self.hud.contains(pos) or any(
             layer.rect.collidepoint(pos) for layer in self.layers if layer is not self.hud))
 
     def click(self, pos) -> bool:
@@ -232,8 +236,11 @@ class GameUi:
             self.close()                       # it was demolished
         if self.menu:
             self.menus[self.menu].refresh()
-        self.hint_shown = bool(self.hint_card and self.settings.hints and self.hint_card.refresh(
-            MARGIN + MENU_WIDTH, self.hud.panel.rect.x, self.toolbar.rect.y - 4))
+        # On the desktop, land for sale needs the room of the card.
+        crowded = not self.dims and self.tools.tool is Tool.LAND
+        self.hint_shown = bool(
+            self.hint_card and self.settings.hints and not crowded and self.hint_card.refresh(
+                MARGIN + MENU_WIDTH, self.hud.panel.rect.x, self.toolbar.rect.y - 4))
 
     def draw(self, surface: pygame.Surface, mouse, hovered: Tile | None) -> None:
         if not self.on_title:
@@ -241,7 +248,7 @@ class GameUi:
                 layer.draw(surface, self.skin, None if self.popup else mouse)
             if self.tools.status:
                 self._draw_status(surface)
-            if self.paused:
+            if self.paused and self.dims:
                 if self._dim is None:
                     self._dim = pygame.Surface(self.size)
                     self._dim.fill(INK)

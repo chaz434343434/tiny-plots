@@ -428,10 +428,7 @@ def bld_crate(v) -> None:
     for x in (1, 2, 13, 14):                                   # corner posts
         v.block(x, 13, 0, 1, 1, 10, WOOD[2])
         v.block(x, 2, 0, 1, 1, 10, WOOD[2])
-    v.block(2, 3, 5, 12, 10, 1, STRAW[0])                      # straw lining
-    rng = random.Random("crate")
-    for _ in range(22):
-        v.put(rng.randint(2, 13), rng.randint(3, 12), 5, STRAW[rng.randint(1, 2)])
+    v.block(2, 3, 4, 12, 10, 1, WOOD[0])                       # render/crate.py puts goods on this
 
 
 def bld_market_stall(v) -> None:

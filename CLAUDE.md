@@ -92,4 +92,11 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   A release: raise game/version.py, add to CHANGELOG.md, run tools/soak.py and the build.
   BUG_URL in game/version.py is empty: "Report a bug" then only writes bug_report.txt.
   Crashes go to crash.log next to the farm (main.py). tools/gen_icon.py makes the icon.
+- 1.1.0: game/desktop.py, the farm as part of the desktop (settings.desktop, on by default; App
+  self.overlay). The window is borderless and the color cutout.CLEAR is see-through, so anything
+  half transparent or multiplied over empty pixels must go between Cutout.take and restore.
+  WorldView.island draws only owned land with an earth edge, plus land for sale while buying.
+  App.frame_farm picks zoom and place; nothing smaller than desktop.MIN_ZOOM.
+  Hidden runs use a normal window; App(hidden=True, on_desktop=True) tests the overlay.
+  render/crate.py fills crates with the real storage.
 - All phases of PLAN.md are done. Left: its stretch goals, itch.io upload, key remapping.

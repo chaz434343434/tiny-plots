@@ -3,13 +3,16 @@
 import math
 import random
 
+import pygame
+
 from game.core.buildings import Building
-from game.core.economy import Item
+from game.core.economy import Inventory, Item
 from game.core.production import Production
 from game.core.tile import Tile
 from game.core.world import World
 from game.render.camera import Camera
-from game.render.palette import FOG, GHOST_BAD, GHOST_OK, WET
+from game.render.crate import contents, filled
+from game.render.palette import FOG, GHOST_BAD, GHOST_OK, VOID, WET
 from game.render.renderer import MARKS, Renderer
 from game.render.scene import TILE, Scene
 from game.render.stack import StackSprite
@@ -33,8 +36,11 @@ def load_item_sprites(items: dict[str, Item]) -> dict[str, StackSprite]:
 
 class WorldView:
     def __init__(self, world: World, item_sprites: dict[str, StackSprite] | None = None,
-                 production: dict[str, Production] | None = None):
+                 production: dict[str, Production] | None = None,
+                 storage: Inventory | None = None):
         self.world = world
+        self.storage = storage                 # shown in the crates
+        self._crates: dict[tuple, StackSprite] = {}
         self.production = {} if production is None else production    # by building id
         self.item_sprites = item_sprites or {}
         self.buildings = {kind.id: StackSprite.load(kind.stack)
@@ -68,6 +74,9 @@ class WorldView:
         self._lamps: list[tuple[float, float, int]] = []
         self._lamps_version = -1
         self.poll_seconds = 0.0    # how old the look of crops may get; 0 is always fresh
+        self.island = False        # draw only the player's land, on `void`
+        self.offer = False         # as an island, also draw the land that can be bought
+        self.void = VOID
         self.scene = Scene(self)
         self.known_owned = [tile.owned for tile in world.tiles]
         self.reveals: dict[int, float] = {}    # tile index -> seconds since it was bought
@@ -124,12 +133,24 @@ class WorldView:
     def bounds(self) -> tuple[int, int]:
         return self.world.width * TILE, self.world.height * TILE
 
+    def shows(self, tile: Tile) -> bool:
+        return (not self.island or tile.owned
+                or (self.offer and self.world.touches_owned(tile.x, tile.y)))
+
+    def shown_land(self) -> pygame.Rect:
+        """What is shown, in world units."""
+        shown = [t for t in self.world.tiles if self.shows(t)]
+        left, top = min(t.x for t in shown), min(t.y for t in shown)
+        return pygame.Rect(left * TILE, top * TILE, (max(t.x for t in shown) - left + 1) * TILE,
+                           (max(t.y for t in shown) - top + 1) * TILE)
+
     def tile_at(self, camera: Camera, screen_pos: tuple[int, int] | None) -> Tile | None:
         """The tile under a point on the internal surface."""
         if screen_pos is None:
             return None
         wx, wy = camera.screen_to_world(*screen_pos)
-        return self.world.get(math.floor(wx / TILE), math.floor(wy / TILE))
+        tile = self.world.get(math.floor(wx / TILE), math.floor(wy / TILE))
+        return tile if tile and self.shows(tile) else None
 
     def wind(self, x: float, y: float, reach: int = 1) -> int:
         """How far tops lean right now. Gusts travel across the land."""
@@ -137,6 +158,19 @@ class WorldView:
             return 0
         gust = 0.55 + 0.45 * math.sin(self.seconds * 0.4 - x * 0.006)
         return round(reach * gust * math.sin(self.seconds * 1.7 - x * 0.03 - y * 0.017))
+
+    def crate_look(self, building: Building) -> StackSprite:
+        """The crate with what is in storage right now."""
+        empty = self.buildings[building.type.id]
+        goods = contents(self.storage.items()) if self.storage else ()
+        if not goods:
+            return empty
+        key = building.type.id, goods
+        if key not in self._crates:
+            if len(self._crates) > 100:
+                self._crates.clear()
+            self._crates[key] = filled(empty, [self.item_sprites[i] for i in goods])
+        return self._crates[key]
 
     def _stack_of(self, building: Building) -> StackSprite:
         if not building.type.connects:
