@@ -15,7 +15,7 @@ def solid(color, slices=8, size=16):
 
 @pytest.mark.parametrize("name, count", [("cube", 8), ("tree", 14), ("fella", 12), ("plot", 3)])
 def test_generated_stacks_load(tmp_path, name, count):
-    gen_stacks.main(tmp_path)
+    gen_stacks.main(tmp_path, tmp_path / "ui")
     assert len(StackSprite.load(name, tmp_path).slices) == count
     # The committed art matches what the generator makes.
     assert len(StackSprite.load(name).slices) == count
@@ -117,3 +117,28 @@ def test_zoom_stops_at_the_ends():
     for _ in range(9):
         camera.step_zoom(1)
     assert camera.zoom == ZOOMS[-1]
+
+
+def test_lean_moves_the_top_but_not_the_base():
+    sprite = solid("red")
+    straight, px, _ = sprite.bake()
+    for lean in (-2, 2):
+        image, leaning_px, _ = sprite.bake(lean=lean)
+        assert image.get_width() == straight.get_width() + 2
+        top = next(x for x in range(image.get_width()) if image.get_at((x, 0)).a)
+        bottom = next(x for x in range(image.get_width())
+                      if image.get_at((x, image.get_height() - 1)).a)
+        assert top - bottom == lean
+        assert leaning_px - bottom == px
+
+
+def test_flip_mirrors_image_and_pivot():
+    piece = pygame.Surface((16, 16), pygame.SRCALPHA)
+    piece.fill("red", (0, 0, 8, 16))
+    piece.fill("blue", (8, 0, 4, 16))
+    sprite = StackSprite([piece], pivot=(4, 8))
+    image, px, _ = sprite.bake()
+    mirrored, flipped_px, _ = sprite.bake(flip=True)
+    assert mirrored.get_at((0, 0)) == pygame.Color("blue")
+    assert image.get_at((0, 0)) == pygame.Color("red")
+    assert flipped_px == image.get_width() - px

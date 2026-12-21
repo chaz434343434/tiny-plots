@@ -19,6 +19,8 @@ class World:
         self.rng = Random(seed)
         self.crops = load_crops() if crops is None else crops
         self.planted: dict[tuple[int, int], Tile] = {}    # tiles with a crop
+        self.plots: dict[tuple[int, int], Tile] = {}      # tiles with a planned crop
+        self.walk_version = 0                             # goes up when paths may change
         self.tiles = [Tile(x, y) for y in range(height) for x in range(width)]
         left, top = (width - start_size) // 2, (height - start_size) // 2
         for tile in self.tiles:
@@ -57,14 +59,42 @@ class World:
         for tile in self.planted.values():
             tile.crop.tick(self.rng)
 
+    def set_occupant(self, x: int, y: int, occupant: str | None) -> None:
+        """Put a building on a tile or clear it. Always use this, so paths update."""
+        if occupant is not None:
+            self.clear_plot(x, y)
+        self.get(x, y).occupant = occupant
+        self.walk_version += 1
+
+    def set_plot(self, x: int, y: int, crop_id: str) -> bool:
+        """Choose what grows here. A crop already growing is finished first."""
+        if crop_id not in self.crops:
+            raise KeyError(crop_id)
+        if not self.is_walkable(x, y):         # owned, and nothing built on it
+            return False
+        tile = self.get(x, y)
+        tile.planned, tile.ground_type = crop_id, "soil"
+        self.plots[x, y] = tile
+        return True
+
+    def clear_plot(self, x: int, y: int) -> bool:
+        """Turn a plot back into grass, losing whatever grew there."""
+        tile = self.plots.pop((x, y), None)
+        if tile is None:
+            return False
+        self.planted.pop((x, y), None)
+        tile.crop = tile.planned = None
+        tile.ground_type = "grass"
+        return True
+
     # Farm work. Each returns something truthy if it changed the tile.
 
     def plant(self, x: int, y: int, crop_id: str) -> bool:
         crop_type = self.crops[crop_id]
         if not self.can_place(x, y):
             return False
+        self.set_plot(x, y, crop_id)
         tile = self.get(x, y)
-        tile.ground_type = "soil"
         tile.crop = Crop(crop_type)
         self.planted[x, y] = tile
         return True

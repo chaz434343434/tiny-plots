@@ -9,8 +9,9 @@ os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 import pygame
 
 from game.core.clock import NS_PER_SECOND, FixedClock
-from game.core.world import World
+from game.core.sim import Simulation
 from game.render.camera import PAN_SPEED, Camera
+from game.render.fella_view import FellaView
 from game.render.palette import CREAM, INK, VOID
 from game.render.renderer import Renderer
 from game.render.stack import StackSprite
@@ -24,9 +25,8 @@ MAX_FPS = 120  # rendering cap; logic speed does not depend on it
 ZOOM_KEYS = {pygame.K_EQUALS: 1, pygame.K_PLUS: 1, pygame.K_KP_PLUS: 1,
              pygame.K_MINUS: -1, pygame.K_KP_MINUS: -1}
 
-# Temporary farm controls. Fellas (Phase 5) and the UI (Phase 7) replace them.
-PLANT, WATER, WEED, HARVEST = pygame.BUTTON_LEFT, pygame.K_q, pygame.K_e, pygame.K_h
-FARM_KEYS = (WATER, WEED, HARVEST)
+# Temporary farm controls, until the UI in Phase 7.
+SET_PLOT, CLEAR_PLOT = pygame.BUTTON_LEFT, pygame.BUTTON_RIGHT
 
 
 class RateMeter:
@@ -54,14 +54,16 @@ class App:
         self.internal = pygame.Surface(INTERNAL_SIZE)
         self.font = pygame.font.Font(None, 16)
         self.clock = FixedClock()
-        self.world = World()
+        self.sim = Simulation()
+        self.world = self.sim.world
         self.view = WorldView(self.world)
+        self.fella_view = FellaView(self.sim)
         self.camera = Camera(self.view.bounds[0] / 2, self.view.bounds[1] / 2, zoom=2)
         self.renderer = Renderer(self.camera)
         self.hovered = None        # the Tile under the mouse, if any
         self.draw_ms = 0.0
         self.max_fps = max_fps
-        self.seed = next(iter(self.world.crops))    # crop id that a click plants
+        self.seed = next(iter(self.world.crops))    # crop id that a click assigns
         self.show_debug = False
         self.running = True
         self.frames = 0
@@ -73,46 +75,37 @@ class App:
             self.show_debug = not self.show_debug
         elif event.type == pygame.KEYDOWN and event.key in ZOOM_KEYS:
             self.camera.step_zoom(ZOOM_KEYS[event.key])
-        elif event.type == pygame.KEYDOWN and event.key in FARM_KEYS:
-            self.farm(event.key)
         elif event.type == pygame.KEYDOWN and pygame.K_1 <= event.key <= pygame.K_9:
             choice = event.key - pygame.K_1
             if choice < len(self.world.crops):
                 self.seed = list(self.world.crops)[choice]
-        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == PLANT:
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button in (SET_PLOT, CLEAR_PLOT):
             self.update_hover()
-            self.farm(PLANT)
+            self.farm(event.button)
         elif event.type == pygame.MOUSEWHEEL:
             self.camera.step_zoom(event.y, self.mouse_pos())
         elif event.type == pygame.MOUSEMOTION and event.buttons[1]:
             scale, _ = fit(self.window.size)
             self.camera.pan(-event.rel[0] / scale, -event.rel[1] / scale)
 
-    def farm(self, action: int) -> None:
-        """Do one temporary farm action on the tile under the mouse."""
+    def farm(self, button: int) -> None:
+        """Mark or clear a plot under the mouse. The fellas do the actual work."""
         if self.hovered is None:
             return
         spot = self.hovered.x, self.hovered.y
-        if action == PLANT:
-            self.world.plant(*spot, self.seed)
-        elif action == WATER:
-            self.world.water(*spot)
-        elif action == WEED:
-            self.world.pull_weeds(*spot)
-        elif action == HARVEST:
-            self.world.harvest(*spot, force=True)
+        if button == SET_PLOT:
+            self.world.set_plot(*spot, self.seed)
+        else:
+            self.world.clear_plot(*spot)
 
     def update_hover(self) -> None:
-        """Find the tile under the mouse. Held controls act on each new tile."""
+        """Find the tile under the mouse. A held button acts on each new tile."""
         before = self.hovered
         self.hovered = self.view.tile_at(self.camera, self.mouse_pos())
         if self.hovered is not before:
-            if pygame.mouse.get_pressed()[0]:
-                self.farm(PLANT)
-            keys = pygame.key.get_pressed()
-            for key in FARM_KEYS:
-                if keys[key]:
-                    self.farm(key)
+            left, _, right = pygame.mouse.get_pressed()
+            if left or right:
+                self.farm(SET_PLOT if left else CLEAR_PLOT)
 
     def mouse_pos(self) -> tuple[int, int] | None:
         """Mouse position on the internal surface, or None when it is elsewhere."""
@@ -130,13 +123,14 @@ class App:
 
     def tick(self) -> None:
         """One 20 Hz logic step."""
-        self.world.tick()
+        self.sim.tick()
 
     def draw(self, alpha: float) -> None:
         """Draw one frame. `alpha` blends moving things between two ticks."""
         start = time.perf_counter()
         self.internal.fill(VOID)
         self.view.queue(self.renderer, self.hovered)
+        self.fella_view.queue(self.renderer, alpha)
         self.renderer.flush(self.internal)
         self.draw_ms += ((time.perf_counter() - start) * 1000 - self.draw_ms) * 0.05
         self.draw_farm_help()
@@ -149,6 +143,10 @@ class App:
                 f"Sprites {self.renderer.drawn}  draw {self.draw_ms:.2f} ms",
                 f"Bake cache {self.cache_rate():.2f}% hits, {StackSprite.misses} baked",
             )
+            for fella in self.sim.fellas:
+                job = f" {fella.task.type.value}" if fella.task else ""
+                levels = " ".join(f"{k.value}:{fella.level(k)}" for k in fella.priority)
+                lines += (f"{fella.name} {fella.state.value}{job}  ({levels})",)
             tile = self.hovered
             if tile:
                 state = "owned" if tile.owned else "locked"
@@ -159,8 +157,13 @@ class App:
     def draw_farm_help(self) -> None:
         """Temporary text for the temporary controls."""
         lines = [f"1-{len(self.world.crops)} seed: {self.world.crops[self.seed].name}   "
-                 "Click plant   Q water   E weed   H harvest"]
+                 "Click: farm here   Right-click: clear"]
+        if self.sim.harvested:
+            lines.append("Harvested: " + ", ".join(
+                f"{self.world.crops[c].name} {n}" for c, n in self.sim.harvested.items()))
         crop = self.hovered.crop if self.hovered else None
+        if self.hovered and self.hovered.planned and not crop:
+            lines.insert(0, f"{self.world.crops[self.hovered.planned].name}, waiting to be planted")
         if crop:
             notes = [f"{crop.type.name} {100 * crop.progress // crop.type.grow_ticks}%"]
             notes += ["ready"] * crop.ready + ["needs water"] * crop.thirsty + ["weeds"] * crop.weeds

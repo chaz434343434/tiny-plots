@@ -1,0 +1,171 @@
+"""A tiny worker: picks a job, walks there, does it, repeats."""
+
+import json
+from collections import Counter
+from dataclasses import dataclass
+from enum import Enum
+from pathlib import Path
+
+from game.core.clock import TICK_RATE
+from game.core.pathfind import Pathfinder
+from game.core.tasks import Task, TaskBoard, TaskType
+
+FELLAS_FILE = Path(__file__).resolve().parents[2] / "data" / "fellas.json"
+REST_TICKS = TICK_RATE // 2    # pause before looking again when there is no work
+
+
+class FellaState(Enum):
+    IDLE = "idle"
+    CHOOSE_TASK = "choosing"
+    PATHFIND = "planning"
+    WALK = "walking"
+    WORK = "working"
+    DONE = "done"
+
+
+@dataclass(frozen=True)
+class FellaRules:
+    walk_tiles_per_second: float
+    work_seconds: dict[TaskType, float]
+    xp_per_level: int
+    speed_per_level: float
+    max_level: int
+    starters: tuple[tuple[str, tuple[TaskType, ...]], ...]
+
+
+def load_fella_rules(path: Path = FELLAS_FILE) -> FellaRules:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["work_seconds"] = {TaskType(k): v for k, v in data["work_seconds"].items()}
+    data["starters"] = tuple((s["name"], tuple(map(TaskType, s["priority"])))
+                             for s in data["starters"])
+    return FellaRules(**data)
+
+
+class Fella:
+    def __init__(self, fella_id: int, name: str, cell: tuple[int, int], rules: FellaRules,
+                 priority: tuple[TaskType, ...]):
+        self.id, self.name, self.rules = fella_id, name, rules
+        self.priority = list(priority)         # most important first; the player can reorder it
+        self.enabled = set(priority)
+        self.xp: Counter[TaskType] = Counter()
+
+        self.cell = cell                       # last tile fully reached
+        self.x, self.y = map(float, cell)      # position in tiles
+        self.last_x, self.last_y = self.x, self.y    # one tick ago, for smooth drawing
+        self.walked = 0.0                      # total distance, drives the wobble
+        self.facing = 1                        # 1 right, -1 left
+
+        self.state = FellaState.IDLE
+        self.task: Task | None = None
+        self.path: list[tuple[int, int]] = []
+        self.path_version = -1
+        self.work_left = 0.0                   # in ticks at normal speed
+        self.rest = 0
+        self.unreachable: set[tuple[int, int]] = set()    # cells, until the map changes
+        self.unreachable_version = -1
+
+    # Skills
+
+    def level(self, kind: TaskType) -> int:
+        """Level n takes xp_per_level * (1 + 2 + ... + n) finished jobs."""
+        level, needed = 0, self.rules.xp_per_level
+        while level < self.rules.max_level and self.xp[kind] >= needed:
+            level += 1
+            needed += self.rules.xp_per_level * (level + 1)
+        return level
+
+    def work_speed(self, kind: TaskType) -> float:
+        return 1 + self.rules.speed_per_level * self.level(kind)
+
+    # Thinking and moving
+
+    def tick(self, board: TaskBoard, paths: Pathfinder) -> Task | None:
+        """Advance one step. Returns a job on the tick its work is finished."""
+        self.last_x, self.last_y = self.x, self.y
+        if self.task and (self.task.type not in self.enabled or not board.is_valid(self.task)):
+            self.drop_task(board)
+
+        if self.state is FellaState.IDLE:
+            if self.rest:
+                self.rest -= 1
+            else:
+                self.state = FellaState.CHOOSE_TASK
+        elif self.state is FellaState.CHOOSE_TASK:
+            self._choose(board, paths)
+        elif self.state is FellaState.PATHFIND:
+            self._plan(board, paths)
+        elif self.state is FellaState.WALK:
+            self._walk(paths)
+        elif self.state is FellaState.WORK:
+            self.work_left -= self.work_speed(self.task.type)
+            if self.work_left <= 0:
+                self.state = FellaState.DONE
+                return self.task
+        elif self.state is FellaState.DONE:
+            self.state = FellaState.IDLE
+        return None
+
+    def drop_task(self, board: TaskBoard) -> None:
+        if self.task:
+            board.release(self.task, self.id)
+        self.task, self.path = None, []
+        self.state, self.rest = FellaState.IDLE, 0
+
+    def finish_task(self, board: TaskBoard) -> None:
+        self.xp[self.task.type] += 1
+        board.complete(self.task, self.id)
+        self.task = None
+
+    def _choose(self, board: TaskBoard, paths: Pathfinder) -> None:
+        """Take the nearest open job of the most important kind that has any."""
+        if self.unreachable_version != paths.world.walk_version:
+            self.unreachable.clear()
+            self.unreachable_version = paths.world.walk_version
+        rank = {kind: i for i, kind in enumerate(self.priority) if kind in self.enabled}
+        options = [t for t in board.open_tasks()
+                   if t.type in rank and t.cell not in self.unreachable]
+        options.sort(key=lambda t: (rank[t.type],
+                                    abs(t.x - self.cell[0]) + abs(t.y - self.cell[1])))
+        for task in options:
+            if board.claim(task, self.id):
+                self.task = task
+                self.state = FellaState.PATHFIND
+                return
+        self.state, self.rest = FellaState.IDLE, REST_TICKS
+
+    def _plan(self, board: TaskBoard, paths: Pathfinder) -> None:
+        path = paths.path(self.cell, self.task.cell)
+        if path is None:
+            self.unreachable.add(self.task.cell)
+            self.drop_task(board)
+            self.state = FellaState.CHOOSE_TASK
+            return
+        self.path_version = paths.world.walk_version
+        # If stopped between two tiles, step back onto the last one first.
+        self.path = path if (self.x, self.y) == self.cell else [self.cell, *path]
+        self.state = FellaState.WALK
+
+    def _walk(self, paths: Pathfinder) -> None:
+        if self.path_version != paths.world.walk_version:
+            self.state = FellaState.PATHFIND
+            return
+        budget = self.rules.walk_tiles_per_second / TICK_RATE
+        while self.path and budget > 0:
+            tx, ty = self.path[0]
+            dx, dy = tx - self.x, ty - self.y
+            distance = abs(dx) + abs(dy)       # always along a single axis
+            if dx:
+                self.facing = 1 if dx > 0 else -1
+            if distance <= budget + 1e-9:
+                self.x, self.y = float(tx), float(ty)
+                self.cell = self.path.pop(0)
+                self.walked += distance
+                budget -= distance
+            else:
+                self.x += dx / distance * budget
+                self.y += dy / distance * budget
+                self.walked += budget
+                budget = 0
+        if not self.path:
+            self.work_left = self.rules.work_seconds[self.task.type] * TICK_RATE
+            self.state = FellaState.WORK

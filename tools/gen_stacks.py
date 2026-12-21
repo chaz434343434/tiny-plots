@@ -85,7 +85,7 @@ def make_fella():
     head += [disc(4.2, SKIN[1], SKIN[1]) for _ in range(2)]
     head += [disc(4.2, SKIN[2], SKIN[1])]
     for img in head[0:2]:                                      # eyes, two slices tall
-        for x in (6, 9):
+        for x in (7, 10):                                     # looking right
             img.putpixel((x, 11), INK)
     hat = [disc(5.6, STRAW[2], STRAW[1]),                      # brim
            disc(3.6, STRAW[0], STRAW[0]),                      # band
@@ -313,6 +313,34 @@ STACKS = {
 }
 
 
+# Icons: K outline, C bubble, other letters as listed.
+ICON_COLORS = {"K": INK, "C": CREAM, "b": BLUE[1], "B": BLUE[2], "g": LEAF[1], "G": LEAF[2],
+               "s": SOIL[1], "r": RED, "o": ORANGE, "w": WOOD[1], "y": STRAW[1]}
+ICONS = {
+    "icon_plant": ("CCCCCCC", "CGGCGGC", "CCGgGCC", "CCCgCCC", "CCCgCCC", "CsssssC", "CCCCCCC"),
+    "icon_water": ("CCCbCCC", "CCCbCCC", "CCbBbCC", "CbBBbbC", "CbBbbbC", "CCbbbCC", "CCCCCCC"),
+    "icon_weed": ("CrCCCrC", "CCrCrCC", "CgCrCgC", "CCrgrCC", "CrCgCrC", "CCCgCCC", "CCCCCCC"),
+    "icon_harvest": ("CCGCGCC", "CCCGCCC", "CooCooC", "CoooooC", "CyyyyyC", "CwywywC", "CCwwwCC"),
+}
+
+
+def make_icon(rows) -> Image.Image:
+    """A speech bubble with a 7x7 picture inside and a small tail."""
+    img = Image.new("RGBA", (11, 13))
+    art = ["CCCCCCC", *rows, "CCCCCCC"]
+    for y in range(11):
+        for x in range(11):
+            if (x in (0, 10)) and (y in (0, 10)):
+                continue
+            edge = x in (0, 10) or y in (0, 10)
+            inner = 2 <= x <= 8
+            letter = "K" if edge else art[y - 1][x - 2] if inner else "C"
+            img.putpixel((x, y), ICON_COLORS[letter])
+    for x, y, letter in ((4, 10, "K"), (5, 10, "C"), (6, 10, "K"), (5, 11, "K")):
+        img.putpixel((x, y), ICON_COLORS[letter])
+    return img
+
+
 def write_stack(out_dir: Path, name: str, slices) -> None:
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -324,7 +352,11 @@ def write_stack(out_dir: Path, name: str, slices) -> None:
     (folder / f"{name}.json").write_text(json.dumps(info) + "\n")
 
 
-def main(out_dir: Path = ROOT / "assets" / "stacks") -> None:
+def main(out_dir: Path = ROOT / "assets" / "stacks", ui_dir: Path | None = None) -> None:
+    ui_dir = ui_dir or out_dir.parent / "ui"
+    ui_dir.mkdir(parents=True, exist_ok=True)
+    for name, rows in ICONS.items():
+        make_icon(rows).save(ui_dir / f"{name}.png")
     for name, make in STACKS.items():
         slices = make()
         write_stack(out_dir, name, slices)

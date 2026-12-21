@@ -13,6 +13,7 @@ class Tile:
     ground_type: str = "grass"     # "grass", or "soil" once something was planted
     occupant: str | None = None    # id of the building or decoration standing here
     crop: Crop | None = None
+    planned: str | None = None     # crop id to (re)plant here; set means this is a plot
 
     @property
     def crop_state(self) -> CropState:

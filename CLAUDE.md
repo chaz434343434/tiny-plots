@@ -21,6 +21,11 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
 - Phase 3 done (Tile/World in game/core, game/render/world_view.py draws ground, fog and hover).
   Skipped: the optional per-tile terrace heights.
 - Phase 4 done (data/crops.json, game/core/crop.py, World.plant/water/pull_weeds/harvest/tick).
-  Weeds fully stop growth; weed_chance is per second. The click/Q/E/H controls and help text in
-  app.py are temporary: Q waters because W pans the camera.
-- Next: Phase 5, only when the user asks.
+  Weeds fully stop growth; weed_chance is per second.
+- Phase 5 done. game/core/sim.py (Simulation) owns the world, TaskBoard, Pathfinder and fellas;
+  fella.py is the state machine, pathfind.py the A*, data/fellas.json the speeds and starters.
+  A plot is a tile with `planned` set (World.set_plot / clear_plot); fellas plant and replant it.
+  Change buildings only through World.set_occupant, so cached paths update.
+  Harvests are only counted (Simulation.harvested) until Phase 6 adds items and CARRY.
+  Left/right click and the help text in app.py are temporary until the Phase 7 UI.
+- Next: Phase 6, only when the user asks.
