@@ -24,6 +24,8 @@ REVEAL_SECONDS = 0.7
 REVEAL_STEPS = 6           # shades between fog and full color
 REVEAL_HOP = 5             # how high new land jumps, in pixels
 TUFTS = ("tuft_a", "tuft_b", "tuft_c")
+CLUMPS = ("tuft_d", "tuft_e")                  # wider, on many of the other tiles
+CLUMP_CHANCE = 0.4
 
 
 # Where the items of a pile lie; more items show more of them.
@@ -55,6 +57,9 @@ class WorldView:
         # Both looks of everything on the ground: [locked, owned].
         self.grass = [self._looks(f"grass_{i}", GROUND_BLEED) for i in range(4)]
         tufts = [self._looks(name) for name in TUFTS]
+        clumps = [self._looks(name) for name in CLUMPS]
+        self.flowers = [tufts[2]]              # looks with a blossom, for butterflies
+        self.feet: dict[tuple[int, int], tuple[float, float]] = {}     # tile -> who walks there
         self.cursors = [StackSprite.load("cursor_locked"), StackSprite.load("cursor")]
 
         self.ghosts = {(kind, ok): sprite.tinted(GHOST_OK if ok else GHOST_BAD)
@@ -88,6 +93,11 @@ class WorldView:
             if rng.random() < TUFT_CHANCE:
                 self.tufts[tile.x, tile.y] = (rng.choice(tufts), rng.randint(3, 13),
                                               rng.randint(4, 13))
+        more = random.Random(f"clumps {world.seed}")
+        for tile in world.tiles:
+            spot = more.random() < CLUMP_CHANCE, more.choice(clumps), more.randint(6, 10)
+            if spot[0] and (tile.x, tile.y) not in self.tufts:
+                self.tufts[tile.x, tile.y] = spot[1], spot[2], more.randint(7, 11)
 
     @staticmethod
     def _looks(name: str, bleed: int = 0) -> tuple[StackSprite, StackSprite]:

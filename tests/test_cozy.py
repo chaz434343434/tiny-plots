@@ -9,6 +9,7 @@ from game.core.sim import Simulation
 from game.render.camera import ZOOMS, Camera
 from game.render.daylight import SUNSET, WHITE, NightLight, day_share, sky_color, sun_shear
 from game.render.fella_view import FellaView
+from game.render.critters import Critters
 from game.render.particles import MAX_PARTICLES, Particles
 from game.render.renderer import Renderer
 from game.render.stack import ANGLE_STEPS, StackSprite
@@ -246,3 +247,105 @@ def test_everything_draws_at_any_angle():
             x, y = renderer.camera.world_to_screen(wx, wy)
             assert fellas.fella_at(renderer.camera, (x, y - 2 * high - 8)) is not None
     assert view.lamps(renderer.camera)
+
+
+# Small animals and grass
+
+DAY, EVENING, NIGHT_TIME = 0.3, 0.645, 0.8
+
+
+def lively_sim():
+    sim = rich_sim()
+    for i, kind in enumerate(("lantern", "flowerbed", "tree", "hedge")):
+        assert sim.build(kind, 17 + i, 22)
+    return sim
+
+
+def test_animals_keep_their_hours():
+    view = WorldView(lively_sim().world)
+    critters, camera = Critters(view), Camera(320, 320, 2)
+
+    def seen(share):
+        changed = []
+        for draw in (critters.draw, critters.draw_glowing):
+            pixels = 0
+            for _ in range(40):
+                view.update(0.2)
+                surface = pygame.Surface(INTERNAL_SIZE)
+                draw(surface, camera, share)
+                pixels += pygame.mask.from_threshold(surface, (0, 0, 0), (1, 1, 1, 255)).count()
+            changed.append(pixels < 40 * INTERNAL_SIZE[0] * INTERNAL_SIZE[1])
+        return changed
+
+    assert seen(DAY) == [True, False] and seen(EVENING) == [False, False]
+    assert seen(NIGHT_TIME) == [True, True]
+    view.still = True                          # reduced motion
+    assert seen(DAY) == seen(NIGHT_TIME) == [False, False]
+
+
+def test_moths_stay_at_their_lantern_and_move():
+    view = WorldView(lively_sim().world)
+    critters, camera = Critters(view), Camera(320, 320, 2)
+    lamp = camera.world_to_screen(17.5 * 16, 22.5 * 16)
+    spots = set()
+    for _ in range(300):
+        view.update(0.1)
+        moths = list(critters._spots(camera, "moths", 1.0))
+        assert len(moths) == 3
+        for x, y, *_ in moths:
+            assert math.dist((x, y), (lamp[0], lamp[1] - 28)) < 40
+            spots.add((x, y))
+    assert len(spots) > 150
+
+
+def test_animals_move_out_with_their_home():
+    sim = lively_sim()
+    view = WorldView(sim.world)
+    critters = Critters(view)
+    critters._look()
+    assert len(critters.homes["moths"]) == 3
+    lantern = next(b for b in sim.world.buildings.values() if b.type.glow)
+    sim.demolish(lantern.id)
+    view.update(5)
+    list(critters._spots(Camera(320, 320), "moths", 1.0))
+    assert not critters.homes["moths"]
+
+
+def test_a_new_farm_already_has_some_animals():
+    critters = Critters(WorldView(Simulation().world))
+    critters._look()
+    assert critters.homes["butterflies"] and critters.homes["fireflies"]
+
+
+def test_grass_sways_and_bends_around_feet():
+    view, renderer = WorldView(Simulation().world), Renderer(Camera(320, 320, 2))
+    spot, (_, dx, dy) = next((s, t) for s, t in view.tufts.items() if 18 <= s[0] <= 21
+                             and 18 <= s[1] <= 21 and view.world.get(*s).occupant is None)
+
+    def lean():
+        view.scene.show(renderer)
+        return next(p for p in view.scene.plots if (p.tile.x, p.tile.y) == spot).tuft_key[1]
+
+    leans = set()
+    for _ in range(200):
+        view.update(0.1)
+        leans.add(lean())
+    assert leans >= {-1, 0, 1} and max(leans) == 2 and min(leans) == -2
+    x, y = spot[0] * 16 + dx, spot[1] * 16 + dy
+    view.feet = {spot: (x - 4, y)}
+    assert lean() == 3
+    view.feet = {spot: (x + 4, y)}
+    assert lean() == -3
+    view.still = True
+    assert lean() == 0
+
+
+def test_cottages_smoke():
+    sim = rich_sim()
+    assert sim.build("cottage", 17, 20)
+    particles = Particles(sim)
+    sim.events.clear()
+    sim.fellas.clear()
+    for _ in range(60):
+        particles.update(0.05)
+    assert particles.items and all(p.z >= 18 for p in particles.items)

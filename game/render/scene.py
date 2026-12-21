@@ -20,6 +20,8 @@ from game.render.stack import TILT, WAVES, StackSprite
 from game.render.viewport import INTERNAL_SIZE
 
 TILE = 16                  # world units per tile
+GRASS_SWAY = 2             # pixels the tips of grass move in the wind
+PUSH = 3                   # and how far they bend away from feet
 SWAY_HEIGHT = 6            # crops with more slices than this move in the wind
 MARGIN = 56                # the picture is this many pixels larger than the screen on each side
 REACH = 40                 # unzoomed pixels that things outside may still stick into the picture
@@ -96,6 +98,7 @@ class Scene:
     def _rebuild(self, camera: Camera, screen: pygame.Rect) -> None:
         self.rebuilds += 1
         view, world = self.view, self.view.world
+        self.to_view = camera.to_view
         self.zoom, self.degrees = zoom, degrees = camera.zoom, camera.degrees
         self.area = area = screen.inflate(2 * MARGIN, 2 * MARGIN)
         reach = area.inflate(2 * REACH * zoom, 2 * REACH * zoom)
@@ -198,6 +201,7 @@ class Scene:
         soil, crops, reveals, looks_at = view.soil, view.crops, view.reveals, view.ground
         still, sin = view.still, math.sin
         gust_time, sway_time = view.seconds * 0.4, view.seconds * 1.7
+        feet = {} if still else {spot: self.to_view(*at)[0] for spot, at in view.feet.items()}
         for p in self.plots:
             tile = p.tile
             sprite, lift, tuft = None, 0, None
@@ -224,8 +228,14 @@ class Scene:
             lean = 0
             if not still and (p.tall or tuft is not None):     # WorldView.wind, written out
                 x, y = tile.x * TILE, tile.y * TILE
-                lean = round((0.55 + 0.45 * sin(gust_time - x * 0.006))
-                             * sin(sway_time - x * 0.03 - y * 0.017))
+                lean = (0.55 + 0.45 * sin(gust_time - x * 0.006)) * sin(
+                    sway_time - x * 0.03 - y * 0.017)
+                if tuft is None:
+                    lean = round(lean)
+                elif feet and (tile.x, tile.y) in feet:
+                    lean = PUSH if tuft[1] >= feet[tile.x, tile.y] else -PUSH
+                else:
+                    lean = round(GRASS_SWAY * lean)
             if sprite is not None:
                 if p.crop_entry is None or p.lean != lean:
                     p.lean = lean

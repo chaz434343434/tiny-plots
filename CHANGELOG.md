@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- More and taller grass that sways in the wind and bends around fellas
+- Moths circle the lanterns at night, fireflies glow near grass, trees, hedges and ponds
+- Butterflies visit flowers and bees buzz around the hive by day
+- Smoke rises from cottage chimneys
+
 ## 1.1.0
 
 - The farm lives on your desktop: no window, no empty land, only your farm. Drag it anywhere

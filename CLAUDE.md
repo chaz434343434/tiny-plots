@@ -99,4 +99,7 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   App.frame_farm picks zoom and place; nothing smaller than desktop.MIN_ZOOM.
   Hidden runs use a normal window; App(hidden=True, on_desktop=True) tests the overlay.
   render/crate.py fills crates with the real storage.
+- 1.2.0: render/critters.py, animals that are pure functions of time ("visitors" in the building
+  data; lanterns always draw moths). Fireflies are drawn after the night tint, the rest before.
+  WorldView.feet (set by App.draw) bends grass under fellas. "smoke" = chimney position.
 - All phases of PLAN.md are done. Left: its stretch goals, itch.io upload, key remapping.

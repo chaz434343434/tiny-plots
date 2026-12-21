@@ -131,7 +131,7 @@ def make_grass(index: int):
 
 
 def make_tuft(blades, flower=None):
-    """A few grass blades: (x, y, height) each, up to three slices tall."""
+    """A few grass blades: (x, y, height) each."""
     slices = [new_slice() for _ in range(max(height for _, _, height in blades))]
     for x, y, height in blades:
         for z in range(height):
@@ -692,9 +692,11 @@ STACKS = {
     "cube": make_cube, "tree": make_tree, "fella": make_fella,
     **{f"fella_{hat}": (lambda h=hat: make_fella(h)) for hat in HATS}, "plot": make_plot,
     **{f"grass_{i}": (lambda i=i: make_grass(i)) for i in range(4)},
-    "tuft_a": lambda: make_tuft([(6, 8, 2), (8, 8, 3), (9, 9, 2)]),
-    "tuft_b": lambda: make_tuft([(7, 8, 2), (9, 8, 1)]),
-    "tuft_c": lambda: make_tuft([(6, 9, 2), (8, 7, 3), (10, 9, 2)], flower=CREAM),
+    "tuft_a": lambda: make_tuft([(6, 8, 3), (8, 8, 4), (9, 9, 3)]),
+    "tuft_b": lambda: make_tuft([(7, 8, 3), (9, 8, 2)]),
+    "tuft_c": lambda: make_tuft([(6, 9, 3), (8, 7, 4), (10, 9, 3)], flower=CREAM),
+    "tuft_d": lambda: make_tuft([(3, 7, 3), (5, 9, 4), (8, 6, 3), (10, 9, 5), (12, 7, 3)]),
+    "tuft_e": lambda: make_tuft([(4, 10, 3), (6, 6, 4), (9, 8, 5), (11, 10, 3)]),
     "weeds": make_weeds,
     **{f"{crop.stack}_{i}": (lambda c=crop, i=i: make_crop(c.id, i, c.stages))
        for crop in load_crops().values() for i in range(crop.stages)},

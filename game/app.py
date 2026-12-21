@@ -20,6 +20,7 @@ from game.core.paths import resource_path
 from game.core.save import SaveStore
 from game.core.sim import Simulation
 from game.render.camera import PAN_SPEED, ZOOMS, Camera
+from game.render.critters import Critters
 from game.render.cutout import Cutout
 from game.render.daylight import NightLight, day_share, sun_shear
 from game.render.fella_view import FellaView
@@ -29,7 +30,7 @@ from game.render.renderer import Renderer
 from game.render.stack import TILT, StackSprite
 from game.render.viewport import (INTERNAL_SIZE, fit, present, ui_layout, window_to_internal,
                                   window_to_ui)
-from game.render.world_view import WorldView, load_item_sprites
+from game.render.world_view import TILE, WorldView, load_item_sprites
 from game.report import open_report, write_report
 from game.settings import DESKTOP_SIZES, MENU_SIZES, Settings, SettingsFile
 from game.ui.game_menu import SaveInfo
@@ -143,6 +144,7 @@ class App:
         items = load_item_sprites(sim.economy.items)
         self.view = WorldView(sim.world, items, sim.production, sim.economy.storage)
         self.view.poll_seconds = 1 / TICK_RATE
+        self.critters = Critters(self.view)
         self.fella_view = FellaView(sim, items)
         self.saving = SaveInfo(self.store.folder if self.store else None, self.save)
         self.save_in = self.settings.autosave
@@ -501,14 +503,18 @@ class App:
             ok = not tools.why_not(self.hovered)
         time_of_day = day_share(self.sim.ticks / TICK_RATE)
         self.view.sun = sun_shear(time_of_day)
+        self.view.feet = {fella.cell: ((fella.x + 0.5) * TILE, (fella.y + 0.5) * TILE)
+                          for fella in self.sim.fellas}
         self.view.queue(self.renderer, self.hovered, ok, tools.ghost)
         self.fella_view.queue(self.renderer, alpha, self.view.sun)
         self.renderer.flush(self.internal)
         self.particles.draw(self.internal, self.camera)
+        self.critters.draw(self.internal, self.camera, time_of_day)
         if self.overlay:
             self.cutout.take(self.internal)
         self.night.apply(self.internal, time_of_day, self.view.lamps(self.camera),
                          self.camera.zoom)
+        self.critters.draw_glowing(self.internal, self.camera, time_of_day)
         if self.overlay:
             self.cutout.restore(self.internal)
         self.draw_menus()

@@ -17,7 +17,7 @@
     "recipes": [{"in": {"carrot": 8, "wheat": 4}, "out": {"fella_part": 1}, "seconds": 40}]
   },
   "cottage": {
-    "name": "Cottage", "size": [2, 1], "cost": 200, "stack": "bld_cottage",
+    "name": "Cottage", "size": [2, 1], "cost": 200, "stack": "bld_cottage", "smoke": [26, 7, 18],
     "text": "Beds for 3 more fellas", "beds": 3
   },
   "mill": {
@@ -39,7 +39,7 @@
     ]
   },
   "beehive": {
-    "name": "Beehive", "size": [1, 1], "cost": 200, "stack": "bld_beehive",
+    "name": "Beehive", "size": [1, 1], "cost": 200, "stack": "bld_beehive", "visitors": "bees",
     "text": "Makes honey by itself",
     "recipes": [{"in": {}, "out": {"honey": 1}, "seconds": 60}]
   },

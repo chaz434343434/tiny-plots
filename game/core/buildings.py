@@ -32,6 +32,8 @@ class BuildingType:
     glow: float = 0                # radius of its light at night, in tiles
     sway: int = 0                  # how far the top moves in the wind, in pixels
     leaves: bool = False           # drops leaves
+    visitors: str = ""             # small animals it draws, see render/critters.py
+    smoke: tuple | None = None     # (x, y, height) of its chimney, in pixels from its corner
     connects: bool = False         # joins its neighbors: the stack exists as <stack>_0 to _15
 
 

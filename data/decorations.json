@@ -1,11 +1,11 @@
 {
   "fence": {"name": "Fence", "size": [1, 1], "cost": 3, "stack": "deco_fence", "cozy": 1, "connects": true},
-  "hedge": {"name": "Hedge", "size": [1, 1], "cost": 5, "stack": "deco_hedge", "cozy": 1},
-  "flowerbed": {"name": "Flowerbed", "size": [1, 1], "cost": 10, "stack": "deco_flowerbed", "cozy": 1},
+  "hedge": {"name": "Hedge", "size": [1, 1], "cost": 5, "stack": "deco_hedge", "cozy": 1, "visitors": "fireflies"},
+  "flowerbed": {"name": "Flowerbed", "size": [1, 1], "cost": 10, "stack": "deco_flowerbed", "cozy": 1, "visitors": "butterflies"},
   "lantern": {"name": "Lantern", "size": [1, 1], "cost": 15, "stack": "deco_lantern", "cozy": 1, "glow": 2.6},
-  "tree": {"name": "Tree", "size": [1, 1], "cost": 20, "stack": "deco_tree", "cozy": 1, "sway": 2, "leaves": true},
+  "tree": {"name": "Tree", "size": [1, 1], "cost": 20, "stack": "deco_tree", "cozy": 1, "sway": 2, "leaves": true, "visitors": "fireflies"},
   "bench": {"name": "Bench", "size": [2, 1], "cost": 25, "stack": "deco_bench", "cozy": 1, "seats": 2,
             "text": "Resting fellas sit here"},
-  "pond": {"name": "Pond", "size": [2, 1], "cost": 60, "stack": "deco_pond", "cozy": 2},
+  "pond": {"name": "Pond", "size": [2, 1], "cost": 60, "stack": "deco_pond", "cozy": 2, "visitors": "fireflies"},
   "statue": {"name": "Statue", "size": [1, 1], "cost": 120, "stack": "deco_statue", "cozy": 3}
 }

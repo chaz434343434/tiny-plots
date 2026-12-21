@@ -1,4 +1,5 @@
-"""Tiny short-lived squares: harvest sparkles, dust, falling leaves, sprinkler drops."""
+"""Tiny short-lived squares: harvest sparkles, dust, falling leaves, sprinkler drops,
+chimney smoke."""
 
 import math
 import random
@@ -78,7 +79,11 @@ class Particles:
             if kind.leaves and rng.random() < 0.35 * seconds:
                 self._add((building.x + rng.random()) * TILE, (building.y + rng.random()) * TILE,
                           13, 6, 2, -4, 0.0, 4, LEAF[rng.randint(1, 3)], flutter=True)
-            elif kind.aura and rng.random() < 16 * seconds:
+            if kind.smoke and rng.random() < 2 * seconds:
+                x, y, z = kind.smoke
+                self._add(building.x * TILE + x, building.y * TILE + y, z, 3, 0, 9, 0.0,
+                          rng.uniform(1.4, 2.6), rng.choice((CREAM, SKIN[2])), flutter=True)
+            if kind.aura and rng.random() < 16 * seconds:
                 turn = rng.uniform(0, math.tau)
                 self._add((building.x + 0.5) * TILE, (building.y + 0.5) * TILE, 10,
                           math.cos(turn) * 24, math.sin(turn) * 24, 16, 1.0, 1.2,
