@@ -30,6 +30,10 @@ YOUR FARM
   fellas go on working for up to 8 hours. The Game menu shows where the farm is stored;
   updates to the game keep it. To remove the game, delete TinyPlots.exe and that folder.
 
+KEEPING GOODS
+  Click an item in the gold panel and it is no longer sold. Click a workshop, mill or other
+  building to supply it first, or to use an ingredient only there.
+
 UPDATES
   The game looks for new versions at github.com/chaz434343434/tiny-plots and downloads them
   while you play. They start the next time, and your farm stays. Settings can switch this off.

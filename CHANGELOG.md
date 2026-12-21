@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0
+
+- Click an item in the gold panel to keep it: a padlock shows that it is not for sale
+- Buildings that make things: "Supply this first", and for each ingredient whether to sell the
+  extra, never sell it, or use it only here
+- Sprinklers also wet empty soil, so new plants start with water
+- Windows such as Settings stay where you drag them, and the zoom of the farm is remembered
+- The gold panel no longer moves when there is more in it
+
 ## 1.4.0
 
 - The game updates itself: it finds new versions, downloads them while you play and starts them

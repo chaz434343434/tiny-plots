@@ -9,13 +9,46 @@ from game.render.palette import CREAM, INK, STRAW, WOOD
 from game.render.viewport import INTERNAL_SIZE
 from game.ui.art import UiArt
 from game.ui.movable import Loose
-from game.ui.widgets import Button, Icon, Label, Panel
+from game.ui.widgets import Button, Icon, Label, Panel, Widget
 
 MARGIN = 4
 ROW = 14
 WIDTH = 84
 TOAST_SECONDS = 1.8
 GOAL_SECONDS = 5.0
+
+
+class StockRow(Widget):
+    """One kind of stored item. A click decides whether it may be sold."""
+
+    def __init__(self, offset, item, economy, image: pygame.Surface, toggle: Callable):
+        super().__init__(offset, (WIDTH - 12, ROW), self._about)
+        self.clickable = item.price > 0        # parts are never sold anyway
+        self.item, self.economy, self.image, self.toggle = item, economy, image, toggle
+
+    def _about(self) -> str:
+        if not self.clickable:
+            return f"{self.item.name}: makes new fellas"
+        if self.economy.is_kept(self.item.id):
+            return f"{self.item.name}: not for sale\nClick to sell it again"
+        return f"{self.item.name}: sells for {self.item.price} gold\nClick to keep it"
+
+    def draw(self, surface, skin, mouse) -> None:
+        x, y = self.rect.topleft
+        surface.blit(self.image, self.image.get_rect(center=(x + 6, y + ROW // 2)))
+        count = skin.font.render(f"{self.economy.storage[self.item.id]}", INK)
+        surface.blit(count, (self.rect.right - 2 - count.get_width(), y + 3))
+        if self.economy.is_kept(self.item.id):             # a small padlock
+            surface.fill(WOOD[0], (x + 18, y + 2, 5, 4))
+            surface.fill(CREAM, (x + 19, y + 3, 3, 3))
+            surface.fill(WOOD[0], (x + 17, y + 5, 7, 6))
+            surface.fill(STRAW[2], (x + 18, y + 6, 5, 4))
+
+    def click(self, pos) -> bool:
+        if not self.clickable or not self.rect.collidepoint(pos):
+            return False
+        self.toggle()
+        return True
 
 
 class Hud(Loose):
@@ -56,6 +89,11 @@ class Hud(Loose):
         self.sim.sell_all()
         self.sim.progress.add("sell_buttons")
 
+    def _toggle_kept(self, item) -> None:
+        self.sim.economy.toggle_kept(item.id)
+        kept = self.sim.economy.is_kept(item.id)
+        self.say(f"{item.name}: {'not for sale' if kept else 'for sale'}")
+
     def _toggle_auto(self) -> None:
         self.sim.progress.add("sell_buttons")
         self.sim.economy.auto_sell = not self.sim.economy.auto_sell
@@ -74,13 +112,11 @@ class Hud(Loose):
                 Label((0, 7), lambda: f"{economy.gold}", WOOD[0], right=WIDTH - 8)]
         for i, item_id in enumerate(kinds, start=1):
             item = economy.items[item_id]
-            rows += [Icon((6, 4 + i * ROW), (WIDTH - 12, ROW), self._left(self.art.items[item_id]),
-                          tip=f"{item.name}: " + (
-                              f"sells for {item.price} gold" if item.price else "makes new fellas")),
-                     Label((0, 7 + i * ROW), lambda k=item_id: f"{economy.storage[k]}", INK,
-                           right=WIDTH - 8)]
+            rows.append(StockRow((6, 4 + i * ROW), item, economy, self.art.items[item_id],
+                                 lambda chosen=item: self._toggle_kept(chosen)))
         self.panel.set_children(rows)
         self.panel.hold = self.panel.rect.height
+        self.panel.steady = WIDTH, 8 + ROW     # its top stays when there is more in stock
         self.children = [self.panel, self.sell_button, self.auto_button]
         self.place(0, 0)
 

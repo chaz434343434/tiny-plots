@@ -34,8 +34,12 @@ class MakeMenu(Panel):
         self.set_children([
             Label((self.PAD, 22), lambda: sim.production_status(self.building_id), WOOD[1]),
             Bar((self.PAD, 33), (inner, 4), lambda: self.production.share_done),
-            Button((self.PAD, 42), (inner, 14), "Pause", lambda: self._choose(None),
+            Button((self.PAD, 42), (45, 14), "Pause", lambda: self._choose(None),
                    active=lambda: self.production.active is None, tip="Stop after this batch"),
+            Button((self.PAD + 47, 42), (inner - 47, 14), "Supply this first", self._first,
+                   active=lambda: self.production.first,
+                   tip="Fellas bring goods here before\nany other work, and before\n"
+                       "other buildings get them"),
             self.list])
 
     @property
@@ -48,8 +52,41 @@ class MakeMenu(Panel):
 
     def show(self, building_id: str) -> None:
         self.building_id = building_id
-        self.list.set_rows([self._row(i, r) for i, r in enumerate(self.production.recipes)])
+        recipes = self.production.recipes
+        self.recipe_rows = [self._row(i, r) for i, r in enumerate(recipes)]
+        made = [row for row, r in zip(self.recipe_rows, recipes) if not r.fella]
+        crafted = [row for row, r in zip(self.recipe_rows, recipes) if r.fella]
+        goods = self._ingredients([r for r in recipes if not r.fella])
+        others = [i for i in self._ingredients(recipes) if i not in goods]
+        self.list.set_rows([*made, *map(self._ingredient_row, goods), *crafted,
+                            *map(self._ingredient_row, others)])
         self.list.scroll_to(0)
+
+    def _ingredients(self, recipes: list[Recipe]) -> list[str]:
+        """Everything they need that could also be sold."""
+        items = self.sim.economy.items
+        return list(dict.fromkeys(i for r in recipes for i in r.inputs if items[i].price))
+
+    def _ingredient_row(self, item_id: str) -> Row:
+        economy, name = self.sim.economy, self.sim.economy.items[item_id].name
+
+        def use() -> tuple[str, str]:
+            if economy.only.get(item_id) == self.building_id:
+                return "Only here", "Never sold, and no other\nbuilding gets any"
+            if item_id in economy.only:
+                return "Elsewhere", "Another building has them all\nfor itself. Click to change"
+            if economy.is_kept(item_id):
+                return "Don't sell", "Never sold. All buildings\ncan use it"
+            return "Sell extra", "Sold when no building\nneeds it"
+
+        return Row(18, [
+            Icon((4, 2), (20, 14), self.art.items[item_id]), Label((28, 5), name),
+            Button((self.list.view.width - 63, 2), (60, 14), lambda: use()[0],
+                   lambda: economy.next_use(item_id, self.building_id),
+                   active=lambda: economy.is_kept(item_id), tip=lambda: use()[1])])
+
+    def _first(self) -> None:
+        self.production.first = not self.production.first
 
     def _choose(self, index: int | None) -> None:
         self.sim.choose_recipe(self.building_id, index)

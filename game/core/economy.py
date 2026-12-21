@@ -89,6 +89,9 @@ class Economy:
         self.bonus = 0                         # percent on top of every price (coziness)
         self._cents = 0
         self.reserved: Counter[str] = Counter()    # kept back for buildings, set by the sim
+        # The player's wishes. An item in one of these is never sold.
+        self.kept: set[str] = set()
+        self.only: dict[str, str] = {}         # item id -> the one building that may use it
         self._timers: dict[str, int] = {}    # stall id -> ticks since its last sale
 
     def spend(self, amount: int) -> bool:
@@ -109,10 +112,30 @@ class Economy:
         self.earned += gold
         return gold
 
+    def is_kept(self, item_id: str) -> bool:
+        return item_id in self.kept or item_id in self.only
+
+    def toggle_kept(self, item_id: str) -> None:
+        if self.is_kept(item_id):
+            self.kept.discard(item_id)
+            self.only.pop(item_id, None)
+        else:
+            self.kept.add(item_id)
+
+    def next_use(self, item_id: str, building_id: str) -> None:
+        """Sell extra, then never sell, then only for this building, and around again."""
+        if self.only.get(item_id) == building_id:
+            del self.only[item_id]
+        elif self.is_kept(item_id):
+            self.kept.discard(item_id)
+            self.only[item_id] = building_id
+        else:
+            self.kept.add(item_id)
+
     def for_sale(self) -> dict[str, int]:
-        """Stock that may be sold: has a price, and no building needs it."""
+        """Stock that may be sold: has a price, no building needs it, and the player lets it go."""
         stock = {item_id: n - self.reserved[item_id] for item_id, n in self.storage.items()
-                 if self.items[item_id].price > 0}
+                 if self.items[item_id].price > 0 and not self.is_kept(item_id)}
         return {item_id: n for item_id, n in stock.items() if n > 0}
 
     def sell_all(self) -> int:

@@ -199,7 +199,7 @@ class Scene:
         dirty: list[pygame.Rect] = []
         objects: list[tuple] = []
         soil, crops, reveals, looks_at = view.soil, view.crops, view.reveals, view.ground
-        still, sin = view.still, math.sin
+        still, sin, sprinkled = view.still, math.sin, view.world.sprinkled
         gust_time, sway_time = view.seconds * 0.4, view.seconds * 1.7
         feet = {} if still else {spot: self.to_view(*at)[0] for spot, at in view.feet.items()}
         for p in self.plots:
@@ -207,7 +207,8 @@ class Scene:
             sprite, lift, tuft = None, 0, None
             crop = tile.crop
             if tile.ground_type == "soil":
-                ground = soil[crop is not None and crop.water > 0]
+                ground = soil[crop is not None and crop.water > 0
+                              or (tile.x, tile.y) in sprinkled]
                 if crop is not None:
                     sprite = crops[crop.type.id][crop.stage]
             else:

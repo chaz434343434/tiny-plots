@@ -40,7 +40,7 @@ class Simulation:
         self.fella_types = load_fella_types()
         self.production: dict[str, Production] = {}    # by building id
         self.board = TaskBoard(self.world, self.can_afford_seed, self.production,
-                               self.economy.storage)
+                               self.economy.storage, self.economy.only)
         self.paths = Pathfinder(self.world)
         self.fellas: list[Fella] = []
         self.leisure = Leisure(self.world.seed)
@@ -232,6 +232,9 @@ class Simulation:
         """Give every building with recipes its Production, and forget removed ones."""
         for building_id in [b for b in self.production if b not in self.world.buildings]:
             del self.production[building_id]
+        only, standing = self.economy.only, self.world.buildings
+        for item_id in [i for i, building_id in only.items() if building_id not in standing]:
+            del only[item_id]
         for building in self.world.buildings.values():
             kind = building.type
             if building.id in self.production or not (kind.recipes or kind.crafts_fellas):
@@ -352,8 +355,10 @@ class Simulation:
 
     def _fetch(self, fella: Fella) -> None:
         """FEED, first half: take what the building misses out of storage."""
-        for item_id, n in self.board.production_at(*fella.task.cell).missing().items():
-            taken = self.economy.storage.take(item_id, min(n, fella.free_hands))
+        building = self.world.building_at(*fella.task.cell)
+        for item_id, n in self.production[building.id].missing().items():
+            n = min(n, fella.free_hands, self.board.usable(building.id, item_id))
+            taken = self.economy.storage.take(item_id, n)
             fella.carrying.add(item_id, taken)
         fella.bring_ingredients()
 

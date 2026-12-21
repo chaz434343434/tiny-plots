@@ -9,7 +9,7 @@
   },
   "sprinkler": {
     "name": "Sprinkler", "size": [1, 1], "cost": 90, "stack": "bld_sprinkler",
-    "text": "Waters the 8 tiles around it", "aura": {"kind": "water", "radius": 1}
+    "text": "Keeps 8 tiles around it wet", "aura": {"kind": "water", "radius": 1}
   },
   "workshop": {
     "name": "Workshop", "size": [2, 1], "cost": 120, "stack": "bld_workshop",

@@ -145,17 +145,83 @@ def test_topmost_piece_is_the_one_that_is_used(ui):
             == pygame.image.tobytes(alone.subsurface(first.rect), "RGB"))
 
 
-def test_windows_like_settings_move_until_closed(ui):
-    ui.show_settings()
-    popup = ui.popup
-    x = popup.rect.x
-    assert ui.grab(handle(popup))
-    ui.drag((handle(popup)[0] + 60, handle(popup)[1]))
-    ui.drop()
-    assert popup.rect.x == x + 60 and not ui.settings.layout
-    ui.close_popup()
+def test_windows_like_settings_open_where_they_were_put(ui):
+    for show in (ui.show_settings, ui.show_guide, ui.show_pause):
+        show()
+        x = ui.popup.rect.x
+        spot = handle(ui.popup)
+        assert ui.grab(spot)
+        ui.drag((spot[0] + 60, spot[1]))
+        ui.drop()
+        ui.update(0)
+        assert ui.popup.rect.x == x + 60
+        ui.close_popup()
+        show()
+        assert ui.popup.rect.x == x + 60
+        ui.close_popup()
+    assert len(ui.settings.layout) == 3
     ui.show_title(True)
     assert not ui.popup.grip and not ui.grab(ui.popup.rect.midtop)
+
+
+def test_gold_panel_stays_while_it_grows(ui):
+    drag(ui, ui.hud.panel, (100, 60))
+    for i in range(6):
+        ui.sim.economy.storage.add(list(ui.sim.economy.items)[i], 5)
+        ui.update(0)
+        assert ui.hud.panel.rect.topleft == (100, 60)
+
+
+@pytest.mark.parametrize("on_desktop", [False, True])
+def test_everything_is_where_it_was_after_a_relaunch(tmp_path, monkeypatch, on_desktop):
+    monkeypatch.setattr("game.desktop.work_areas", lambda: [pygame.Rect(0, 0, 1920, 1032)])
+    monkeypatch.setattr("game.desktop.cursor", lambda: (0, 0))
+
+    def run(app):
+        app.running = True
+        app.run(0.05)
+        return app
+
+    def launch():
+        return run(App(hidden=True, on_desktop=on_desktop, store=SaveStore(tmp_path),
+                       settings_file=SettingsFile(tmp_path)))
+
+    app = launch()
+    if on_desktop:
+        app.settings.desktop_spot = [700, 500]
+        app.zoom_view(1)
+        assert not run(app).whole
+    zoom = app.camera.zoom
+    app.ui.show_settings()
+    drag(app.ui, app.ui.popup, (30, 12))
+    window = app.ui.popup.rect.topleft
+    app.ui.close_popup()
+    for i, name in enumerate(n for n in pieces(app.ui) if not n.startswith("menu")):
+        drag(app.ui, pieces(app.ui)[name], (20 * i, 12 + 18 * i))
+    for menu in MENUS:
+        app.ui.close()
+        app.ui.open(menu)
+        app.ui.update(0)
+        drag(app.ui, app.ui.menus[menu], (40, 8))
+    app.ui.close()
+    places = {name: piece.rect.topleft for name, piece in pieces(app.ui).items()}
+    run(app).close()                           # quitting writes everything down
+    again = launch()
+    assert {name: piece.rect.topleft for name, piece in pieces(again.ui).items()} == places
+    assert again.camera.zoom == zoom
+    assert again.settings.desktop_spot == ([700, 500] if on_desktop else None)
+    again.ui.show_settings()
+    assert again.ui.popup.rect.topleft == window
+    again.close()
+
+
+def test_an_older_version_does_not_forget_newer_settings(tmp_path):
+    file = SettingsFile(tmp_path)
+    file.path.write_text('{"music": 0.1, "from_the_future": [1, 2]}')
+    settings = file.load()
+    settings.music = 0.2
+    assert file.save(settings) and '"from_the_future"' in file.path.read_text()
+    assert file.load().music == 0.2
 
 
 def test_put_buttons_back(ui):
@@ -167,7 +233,8 @@ def test_put_buttons_back(ui):
     assert button.enabled()
     ui.click(button.rect.center)
     ui.update(0)
-    assert {n: p.rect.topleft for n, p in pieces(ui).items()} == usual and not button.enabled()
+    now = {n: p.rect.topleft for n, p in pieces(ui).items() if n in usual}
+    assert now == usual and not button.enabled()
 
 
 @pytest.mark.parametrize("layout", [None, 3, [], {"gold": 4}, {"gold": [0.5]}, {"gold": [2, 0]},

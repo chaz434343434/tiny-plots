@@ -263,7 +263,8 @@ def test_recipe_menu_by_mouse():
                     text = label.text() if callable(label.text) else label.text
                     assert ui.skin.font.width(text) + label.offset[0] < row.rect.width
         menu.list.scroll_to(0)
-        ui.click(menu.list.rows[1].rect.midtop)
+        menu.list.scroll_to(menu.recipe_rows[1].rect.y - menu.list.rect.y)
+        ui.click(menu.recipe_rows[1].rect.midtop)
         assert sim.production[building_id].active == 1
         pause = next(r for w, r in menu.hit_boxes()
                      if isinstance(w, Button) and w.text == "Pause")

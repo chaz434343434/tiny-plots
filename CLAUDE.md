@@ -113,4 +113,8 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   CHANGELOG.md, commit, run `tools/publish.py` (tests, build, release). Every copy updates to it,
   so never publish anything untested. Release files must keep their names: TinyPlots.exe and
   latest.json. The swap happens after the game closed; `--update` does it before starting.
+- 1.5.0: Economy.kept / Economy.only and Production.first are the player's wishes for goods;
+  TaskBoard.usable is the one place that says what a building may take from storage.
+  World.sprinkled = tiles kept wet, planted or not. Popups keep their place too ("window <class>").
+  The exe carries CCGame = "tiny-plots" in its version info for the user's CC Game Launcher.
 - All phases of PLAN.md are done. Left: its stretch goals, itch.io upload, key remapping.

@@ -15,6 +15,11 @@ DRAG_DISTANCE = 4          # menu pixels; moving less than this is a click
 TITLE_BAR = 18             # the part of a menu to hold it by
 
 
+def steady_size(piece: Widget) -> tuple[int, int]:
+    """The size to count with. A panel that grows would wander off otherwise."""
+    return getattr(piece, "steady", None) or piece.rect.size
+
+
 class Loose(Container):
     """Widgets that stand anywhere. Only they count, not the space between them."""
 
@@ -59,8 +64,9 @@ class Mover:
                 continue
             share = self.settings.layout.get(name)
             spot = usual if share is None else tuple(
-                round(part * max(0, room - length))
-                for part, room, length in zip(share, size, piece.rect.size))
+                max(0, min(round(part * max(0, room - steady)), room - length))
+                for part, room, steady, length in zip(share, size, steady_size(piece),
+                                                      piece.rect.size))
             if piece.offset != spot or piece.rect.topleft != spot:
                 piece.offset = spot
                 piece.place(0, 0)
@@ -72,6 +78,8 @@ class Mover:
             return False
         if not isinstance(piece, Panel):
             return isinstance(piece, Button)
+        if piece.hold >= piece.rect.height:
+            return True
         return pos[1] < piece.rect.y + max(TITLE_BAR, piece.hold) and not any(
             rect.collidepoint(pos) for _, rect in piece.hit_boxes())
 
@@ -92,16 +100,14 @@ class Mover:
         held.piece.offset = rect.topleft
         held.piece.place(0, 0)
 
-    def drop(self, size: tuple[int, int], keep: bool = True) -> Pos | None:
+    def drop(self, size: tuple[int, int]) -> Pos | None:
         """Let go. Returns where to click if the piece was not dragged at all."""
         held, self.held = self.held, None
         if held is None:
             return None
         if not held.moved:
             return held.start
-        if keep:
-            rect = held.piece.rect
-            share = [round(place / max(1, room - length), 4) for place, room, length
-                     in zip(rect.topleft, size, rect.size)]
-            self.settings.layout = self.settings.layout | {held.name: share}
+        share = [round(place / max(1, room - length), 4) for place, room, length
+                 in zip(held.piece.rect.topleft, size, steady_size(held.piece))]
+        self.settings.layout = self.settings.layout | {held.name: share}
         return None

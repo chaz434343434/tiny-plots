@@ -43,6 +43,7 @@ class Production:
     output: Inventory = field(default_factory=Inventory)
     running: Recipe | None = None
     ticks_left: int = 0
+    first: bool = False                    # the player wants its ingredients brought first
     enough: bool = False                   # stock is full: no new batch, no more deliveries
 
     @property

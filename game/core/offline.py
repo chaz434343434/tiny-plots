@@ -184,7 +184,8 @@ class _Batch:
 
     def _make(self, dt: float, pace: float) -> None:
         sim, storage = self.sim, self.sim.economy.storage
-        for building_id, p in list(sim.production.items()):
+        only = sim.economy.only
+        for building_id, p in sorted(sim.production.items(), key=lambda entry: not entry[1].first):
             recipe = p.recipe
             if (recipe is None or TaskType.COLLECT not in self.times
                     or recipe.inputs and TaskType.FEED not in self.times):
@@ -192,6 +193,8 @@ class _Batch:
             for item_id, n in recipe.inputs.items():       # use up what was already loaded
                 storage.add(item_id, p.inputs.take(item_id, n))
             possible = min((storage[i] // n for i, n in recipe.inputs.items()), default=10**9)
+            if any(only.get(i, building_id) != building_id for i in recipe.inputs):
+                possible = 0
             if recipe.fella:
                 possible = min(possible, 1)
             for item_id in recipe.outputs:

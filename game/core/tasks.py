@@ -47,10 +47,11 @@ class TaskBoard:
 
     def __init__(self, world: World, can_afford_seed: Callable[[str], bool] = lambda crop_id: True,
                  production: dict[str, Production] | None = None,
-                 storage: Inventory | None = None):
+                 storage: Inventory | None = None, only: dict[str, str] | None = None):
         self.world = world
         self.production = {} if production is None else production    # by building id
         self.storage = Inventory() if storage is None else storage
+        self.only = {} if only is None else only           # see Economy.only
         self.can_afford_seed = can_afford_seed
         self.tasks: dict[Task, None] = {}                  # an ordered set
         self.claims: dict[tuple[int, int], tuple[Task, int]] = {}    # cell -> (task, fella id)
@@ -58,6 +59,24 @@ class TaskBoard:
     def production_at(self, x: int, y: int) -> Production | None:
         building = self.world.building_at(x, y)
         return self.production.get(building.id) if building else None
+
+    def usable(self, building_id: str, item_id: str) -> int:
+        """How many of these in storage this building may have. Others wait for what the
+        buildings that come first still miss."""
+        if self.only.get(item_id, building_id) != building_id:
+            return 0
+        n = self.storage[item_id]
+        if not self.production[building_id].first:
+            n -= sum(p.missing().get(item_id, 0) for other, p in self.production.items()
+                     if p.first and self.only.get(item_id, other) == other)
+        return max(0, n)
+
+    def is_urgent(self, task: Task) -> bool:
+        """Supplies for a building that comes first go before all other work."""
+        if task.type is not TaskType.FEED:
+            return False
+        production = self.production_at(*task.cell)
+        return production is not None and production.first
 
     def is_valid(self, task: Task, carried: Inventory | None = None) -> bool:
         """Whether this job still makes sense. `carried` is what a fella on a FEED job
@@ -68,8 +87,10 @@ class TaskBoard:
                 return False
             if task.type is TaskType.COLLECT:
                 return production.output.total > 0
-            source = carried if carried is not None and carried.total else self.storage
-            return any(source[item_id] for item_id in production.missing())
+            if carried is not None and carried.total:
+                return any(carried[item_id] for item_id in production.missing())
+            building_id = self.world.building_at(task.x, task.y).id
+            return any(self.usable(building_id, item_id) for item_id in production.missing())
         tile = self.world.get(task.x, task.y)
         if tile is None:
             return False

@@ -13,6 +13,7 @@ version = VSVersionInfo(
     kids=[StringFileInfo([StringTable("040904B0", [
               StringStruct("FileDescription", "Tiny Plots"), StringStruct("FileVersion", VERSION),
               StringStruct("ProductName", "Tiny Plots"), StringStruct("ProductVersion", VERSION),
+              StringStruct("CCGame", "tiny-plots"),      # how the CC Game Launcher finds it
               StringStruct("OriginalFilename", "TinyPlots.exe")])]),
           VarFileInfo([VarStruct("Translation", [1033, 1200])])])
 

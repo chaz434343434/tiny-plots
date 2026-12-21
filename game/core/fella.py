@@ -251,6 +251,8 @@ class Fella:
             best, best_rank, best_way = None, len(rank) + len(self.priority), 0
             for task in board.tasks:
                 its_rank = rank.get(task.type)
+                if its_rank is not None and task.type is TaskType.FEED and board.is_urgent(task):
+                    its_rank = -1
                 if its_rank is None or its_rank > best_rank:
                     continue
                 way = abs(task.x - x) + abs(task.y - y)

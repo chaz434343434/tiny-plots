@@ -167,7 +167,8 @@ class App:
         self.hovered = None        # the Tile under the mouse, if any
         self.dragging = False      # a tool is being dragged across the world
         self.warn_at = 0           # earliest tick for the next slowness warning
-        self.framed, self.whole = (), True
+        self.framed = ()
+        self.whole = extra.get("whole") is not False       # a closer look is kept
         self.carry = None
         self.apply_settings()
         self.set_look()
@@ -362,7 +363,8 @@ class App:
         self.save_in = self.settings.autosave
         view = [self.camera.x, self.camera.y, self.camera.zoom, self.camera.turn]
         try:
-            self.store.save(self.sim, {"view": view, "hint": self.hints.step,
+            self.store.save(self.sim, {"view": view, "whole": self.whole,
+                                       "hint": self.hints.step,
                                        "hint_base": self.hints.base})
         except OSError as error:               # full or missing disk: keep playing
             self.saving.problem = str(error)

@@ -65,10 +65,19 @@ class SettingsFile:
         except (OSError, ValueError, AttributeError):
             return Settings()
 
+    def _unknown(self) -> dict:
+        """What a newer version wrote. It stays, for when that one is played again."""
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        known = {field.name for field in fields(Settings)}
+        return {k: v for k, v in data.items() if k not in known} if isinstance(data, dict) else {}
+
     def save(self, settings: Settings) -> bool:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            write_safely(self.path, json.dumps(asdict(settings), indent=2))
+            write_safely(self.path, json.dumps(self._unknown() | asdict(settings), indent=2))
         except OSError:
             return False
         return True

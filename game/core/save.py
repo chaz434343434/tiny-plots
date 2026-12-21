@@ -83,13 +83,14 @@ def dump(sim: Simulation) -> dict:
             "refunded": economy.refunded, "storage": _stock(economy.storage),
             "sold": dict(economy.sold), "auto_sell": economy.auto_sell, "bonus": economy.bonus,
             "cents": economy._cents, "reserved": dict(economy.reserved),
+            "kept": sorted(economy.kept), "only": dict(economy.only),
             "timers": dict(economy._timers)},
         "unlocked": sorted(sim.unlocked),
         "harvested": dict(sim.harvested),
         "progress": {"counters": dict(sim.progress.counters), "done": list(sim.progress.done)},
         "production": {building_id: {
             "active": p.recipe and p.recipe.key, "running": p.running and p.running.key,
-            "ticks_left": p.ticks_left, "enough": p.enough,
+            "ticks_left": p.ticks_left, "enough": p.enough, "first": p.first,
             "inputs": _stock(p.inputs), "output": _stock(p.output)}
             for building_id, p in sim.production.items()},
         "fellas": [_dump_fella(f) for f in sim.fellas],
@@ -165,6 +166,8 @@ def restore(data: dict) -> Simulation:
     economy._cents, economy._timers = e["cents"], dict(e["timers"])
     economy.sold, economy.reserved = Counter(e["sold"]), Counter(e["reserved"])
     _fill(economy.storage, e["storage"], items)
+    economy.kept.update(i for i in e.get("kept", ()) if i in items)
+    economy.only.update((i, b) for i, b in e.get("only", {}).items() if i in items)
 
     sim.ticks = data["ticks"]
     sim.unlocked |= set(data["unlocked"]) & set(crops)
@@ -182,6 +185,7 @@ def restore(data: dict) -> Simulation:
         production.active = production.recipes.index(active) if active else None
         production.running = recipes.get(p["running"])
         production.ticks_left, production.enough = p["ticks_left"], p["enough"]
+        production.first = bool(p.get("first", False))
         _fill(production.inputs, p["inputs"], items)
         _fill(production.output, p["output"], items)
 

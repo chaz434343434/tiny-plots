@@ -29,6 +29,7 @@ class World:
         self.piles: dict[tuple[int, int], Inventory] = {}    # items lying on the ground
         self.planted: dict[tuple[int, int], Tile] = {}    # tiles with a crop
         self.plots: dict[tuple[int, int], Tile] = {}      # tiles with a planned crop
+        self._sprinkled: tuple[int, set] = (-1, set())    # for this walk_version
         self.walk_version = 0                             # goes up when paths may change
         self.tiles = [Tile(x, y) for y in range(height) for x in range(width)]
         left, top = (width - start_size) // 2, (height - start_size) // 2
@@ -125,6 +126,15 @@ class World:
         tile = self.get(x, y)
         return self.buildings.get(tile.occupant) if tile else None
 
+    @property
+    def sprinkled(self) -> set[tuple[int, int]]:
+        """Every tile that a sprinkler keeps wet, planted or not."""
+        if self._sprinkled[0] != self.walk_version:
+            self._sprinkled = self.walk_version, {
+                cell for b in self.buildings.values() if b.type.aura
+                and b.type.aura["kind"] == "water" for cell in b.around(b.type.aura["radius"])}
+        return self._sprinkled[1]
+
     def storages(self) -> list[Building]:
         return [b for b in self.buildings.values() if b.type.stores]
 
@@ -182,6 +192,8 @@ class World:
         tile = self.get(x, y)
         self.set_plot(x, y, crop_id, tile.replant)
         tile.crop = Crop(crop_type)
+        if (x, y) in self.sprinkled:           # the soil was wet already
+            tile.crop.water = crop_type.water_ticks
         self.planted[x, y] = tile
         return True
 

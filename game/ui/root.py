@@ -106,6 +106,11 @@ class GameUi:
             yield f"menu {name}", menu, self.usual_menu
         if self.hint_card and self.hint_shown:
             yield "hint", self.hint_card, self.hint_card.usual
+        for popup in self.popups:
+            if popup.grip:
+                yield (f"window {type(popup).__name__}", popup,
+                       tuple((room - length) // 2 for room, length
+                             in zip(self.size, popup.rect.size)))
 
     def arrange(self) -> None:
         self.mover.arrange(self._pieces(), self.size)
@@ -114,9 +119,8 @@ class GameUi:
         """What the mouse would drag from here."""
         if pos is None or not self.contains(pos):
             return None
-        if self.popup:
-            return ("popup", self.popup) if (self.popup.grip and self.mover.can_hold(
-                self.popup, pos)) else None
+        if self.popup and not self.popup.grip:
+            return None
         names = {id(piece): name for name, piece, _ in self._pieces()}
         for layer in self.layers:
             for piece in (layer.children if isinstance(layer, Loose) else [layer]):
@@ -133,8 +137,7 @@ class GameUi:
 
     def drop(self) -> None:
         """The mouse went up: a piece stays where it is now, or gets its click after all."""
-        name = self.mover.held.name if self.mover.held else ""
-        clicked = self.mover.drop(self.size, keep=name != "popup")
+        clicked = self.mover.drop(self.size)
         if clicked is not None:
             self.click(clicked)
 
@@ -195,6 +198,7 @@ class GameUi:
         popup.center(self.size)
         popup.grip = not popup.is_title and bool(popup.fixed)      # held by the title
         self.popups.append(popup)
+        self.arrange()
 
     def close_popup(self) -> None:
         self.release()
