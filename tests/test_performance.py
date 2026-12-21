@@ -108,8 +108,9 @@ def test_new_land_is_revealed_in_the_kept_picture(items):
         if view.reveals:                       # afterwards it may lag by poll_seconds again
             assert same_as_fresh(view, camera, sim, items)
         looks.add(picture(view, camera, sim))
-    assert not view.reveals and len(looks) > 6 and before not in looks
-    view.update(view.poll_seconds)
+    assert not view.reveals and len(looks) > 6     # it starts as dark as the locked land
+    view.update(2 * view.poll_seconds)
+    assert picture(view, camera, sim) != before
     assert same_as_fresh(view, camera, sim, items)
 
 
