@@ -9,5 +9,13 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
 - Logic runs on a fixed 20 ticks/second timestep, independent of FPS.
 - One phase at a time. Keep the game runnable at the end of every phase.
 
+- Art: `tools/gen_stacks.py` writes assets/stacks; colors only from game/render/palette.py.
+- Benchmark: `.venv\Scripts\python tools/bench_stacks.py` (500 sprites, no window)
+- Never rotate slices per frame: draw through StackSprite.bake (cached per angle and zoom).
+- World units are ground pixels (16 per tile), +y toward the viewer; the camera squashes y by TILT.
+
 ## Status
-- Phase 1 done (window, scaling, clock, F3 overlay). Next: Phase 2, only when the user asks.
+- Phase 1 done (window, scaling, clock, F3 overlay).
+- Phase 2 done (stacks, baking, depth-sorted renderer, camera, debug scene in
+  game/render/debug_scene.py, which Phase 3 replaces with the real world).
+- Next: Phase 3, only when the user asks.

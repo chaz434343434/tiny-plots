@@ -9,15 +9,19 @@ os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 import pygame
 
 from game.core.clock import NS_PER_SECOND, FixedClock
+from game.render.camera import PAN_SPEED, Camera
+from game.render.debug_scene import DebugScene
+from game.render.palette import CREAM, GRASS, INK
+from game.render.renderer import Renderer
+from game.render.stack import StackSprite
 from game.render.viewport import INTERNAL_SIZE, fit, present
 
 TITLE = "Tiny Plots"
 WINDOW_SIZE = (1280, 720)
 MAX_FPS = 120  # rendering cap; logic speed does not depend on it
 
-SKY = (139, 178, 142)
-BARS = (43, 38, 48)
-TEXT = (255, 246, 224)
+ZOOM_KEYS = {pygame.K_EQUALS: 1, pygame.K_PLUS: 1, pygame.K_KP_PLUS: 1,
+             pygame.K_MINUS: -1, pygame.K_KP_MINUS: -1}
 
 
 class RateMeter:
@@ -45,6 +49,10 @@ class App:
         self.internal = pygame.Surface(INTERNAL_SIZE)
         self.font = pygame.font.Font(None, 16)
         self.clock = FixedClock()
+        self.camera = Camera(zoom=2)
+        self.renderer = Renderer(self.camera)
+        self.scene = DebugScene()
+        self.draw_ms = 0.0
         self.max_fps = max_fps
         self.show_debug = False
         self.running = True
@@ -55,22 +63,47 @@ class App:
             self.running = False
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F3:
             self.show_debug = not self.show_debug
+        elif event.type == pygame.KEYDOWN and event.key in ZOOM_KEYS:
+            self.camera.step_zoom(ZOOM_KEYS[event.key])
+        elif event.type == pygame.MOUSEWHEEL:
+            self.scene.turn_cube(event.y)
+        elif event.type == pygame.MOUSEMOTION and event.buttons[1]:
+            scale, _ = fit(self.window.size)
+            self.camera.pan(-event.rel[0] / scale, -event.rel[1] / scale)
+
+    def pan_with_keys(self, seconds: float) -> None:
+        keys = pygame.key.get_pressed()
+        move = pygame.Vector2(keys[pygame.K_d] - keys[pygame.K_a],
+                              keys[pygame.K_s] - keys[pygame.K_w])
+        if move:
+            move.scale_to_length(PAN_SPEED * min(seconds, 0.1))
+            self.camera.pan(move.x, move.y)
 
     def tick(self) -> None:
         """One 20 Hz logic step. The world updates here from Phase 3 on."""
 
     def draw(self, alpha: float) -> None:
         """Draw one frame. `alpha` blends moving things between two ticks."""
-        self.internal.fill(SKY)
+        start = time.perf_counter()
+        self.internal.fill(GRASS[2])
+        self.scene.queue(self.renderer)
+        self.renderer.flush(self.internal)
+        self.draw_ms += ((time.perf_counter() - start) * 1000 - self.draw_ms) * 0.05
         if self.show_debug:
             scale, _ = fit(self.window.size)
             lines = (
                 f"FPS {self.fps.rate:.0f}",
                 f"Ticks/s {self.tps.rate:.1f}  total {self.clock.total_ticks}",
-                f"Scale {scale}x",
+                f"Scale {scale}x  zoom {self.camera.zoom}x",
+                f"Sprites {self.renderer.drawn}  draw {self.draw_ms:.2f} ms",
+                f"Bake cache {self.cache_rate():.2f}% hits, {StackSprite.misses} baked",
             )
             for i, line in enumerate(lines):
-                self.internal.blit(self.font.render(line, False, TEXT), (4, 4 + i * 12))
+                self.internal.blit(self.font.render(line, False, CREAM, INK), (4, 4 + i * 12))
+
+    @staticmethod
+    def cache_rate() -> float:
+        return 100 * StackSprite.hits / max(1, StackSprite.hits + StackSprite.misses)
 
     def run(self, seconds: float | None = None) -> None:
         """Run until the window closes, or for `seconds` when given."""
@@ -83,12 +116,13 @@ class App:
 
             now = time.perf_counter_ns()
             ticks = self.clock.advance(now - last)
+            self.pan_with_keys((now - last) / NS_PER_SECOND)
             last = now
             for _ in range(ticks):
                 self.tick()
 
             self.draw(self.clock.alpha)
-            present(self.internal, self.window.get_surface(), BARS)
+            present(self.internal, self.window.get_surface(), INK)
             self.window.flip()
 
             self.frames += 1
