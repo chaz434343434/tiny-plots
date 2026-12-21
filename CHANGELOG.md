@@ -4,6 +4,7 @@
 
 - Rotate buildings and decorations: press R while placing or moving one, or point at one that
   stands already. The Build menu has a Rotate button too
+- See which tiles a sprinkler waters while placing one, or by pointing at one
 - Drag the gold panel, every button and every menu wherever you like; small dots show what
   can be dragged, and the game remembers the places
 - Settings: "Put buttons back"

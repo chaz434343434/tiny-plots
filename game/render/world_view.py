@@ -12,7 +12,7 @@ from game.core.tile import Tile
 from game.core.world import World
 from game.render.camera import Camera
 from game.render.crate import contents, filled
-from game.render.palette import FOG, GHOST_BAD, GHOST_OK, VOID, WET
+from game.render.palette import BLUE, FOG, GHOST_BAD, GHOST_OK, VOID, WET
 from game.render.renderer import MARKS, Renderer
 from game.render.scene import TILE, Scene
 from game.render.stack import StackSprite
@@ -60,6 +60,10 @@ class WorldView:
         clumps = [self._looks(name) for name in CLUMPS]
         self.flowers = [tufts[2]]              # looks with a blossom, for butterflies
         self.feet: dict[tuple[int, int], tuple[float, float]] = {}     # tile -> who walks there
+        wet = pygame.Surface((TILE, TILE), pygame.SRCALPHA)
+        wet.fill((*BLUE[2], 255), (1, 1, TILE - 2, TILE - 2))
+        wet.fill((*BLUE[2], 160), (2, 2, TILE - 4, TILE - 4))
+        self.watered = StackSprite([wet])      # marks what a sprinkler reaches
         self.cursors = [StackSprite.load("cursor_locked"), StackSprite.load("cursor")]
 
         self.ghosts = {(kind, ok): sprite.tinted(GHOST_OK if ok else GHOST_BAD)
@@ -208,6 +212,16 @@ class WorldView:
                            for b in self.world.buildings.values() if b.type.glow]
         return [(*camera.world_to_screen(x, y), radius) for x, y, radius in self._lamps]
 
+    def reach(self, tile: Tile, ghost: str | None = None, turns: int = 0) -> list[tuple[int, int]]:
+        """The tiles to mark: what a sprinkler waters, if one is on this tile or about to be."""
+        world = self.world
+        building = (Building("", world.building_types[ghost], tile.x, tile.y, turns) if ghost
+                    else world.building_at(tile.x, tile.y))
+        if building is None or not building.type.aura:
+            return []
+        return [cell for cell in building.around(building.type.aura["radius"])
+                if cell not in building.cells and (t := world.get(*cell)) and self.shows(t)]
+
     def queue(self, renderer: Renderer, hovered: Tile | None = None, ok: bool | None = None,
               ghost: str | None = None, turns: int = 0) -> None:
         """`ok` picks the marker color (by default: owned or not). `ghost` is a building
@@ -225,6 +239,8 @@ class WorldView:
                              ty * TILE + half + 4 + dy + lift, lift=lift, near=lift)
         if hovered is not None:
             ok = hovered.owned if ok is None else ok
+            for x, y in self.reach(hovered, ghost, turns):
+                renderer.add(self.watered, x * TILE + half, y * TILE + half, layer=MARKS)
             w, h = world.building_types[ghost].turned_size(turns) if ghost else (1, 1)
             for dy in range(h):
                 for dx in range(w):
