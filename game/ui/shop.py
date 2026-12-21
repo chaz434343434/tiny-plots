@@ -19,7 +19,7 @@ class Shop(Panel):
             Heading("Land"), self._land_row(),
             Heading("Crops"),
             *(self._crop_row(crop) for crop in sim.world.crops.values() if crop.unlock_cost),
-            Heading("Decorations"),
+            Heading(lambda: f"Decorations, prices +{sim.coziness}%"),
             *(building_row(kind, sim, tools, art)
               for kind in sim.world.building_types.values() if kind.decoration)])
 

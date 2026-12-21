@@ -85,6 +85,8 @@ class Economy:
         self.storage = Inventory()
         self.sold: Counter[str] = Counter()
         self.auto_sell = True
+        self.bonus = 0                         # percent on top of every price (coziness)
+        self._cents = 0
         self.reserved: Counter[str] = Counter()    # kept back for buildings, set by the sim
         self._timers: dict[str, int] = {}    # stall id -> ticks since its last sale
 
@@ -98,7 +100,9 @@ class Economy:
     def sell(self, item_id: str, n: int = 1) -> int:
         """Sell up to n from storage and return the gold made."""
         n = self.storage.take(item_id, n)
-        gold = n * self.items[item_id].price
+        # Hundredths left over from the bonus wait for the next sale, so none get lost.
+        gold, self._cents = divmod(
+            n * self.items[item_id].price * (100 + self.bonus) + self._cents, 100)
         self.sold[item_id] += n
         self.gold += gold
         self.earned += gold

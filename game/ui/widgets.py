@@ -235,7 +235,7 @@ class Row(Container):
 class Heading(Row):
     """A plain line of text between rows."""
 
-    def __init__(self, text: str):
+    def __init__(self, text: Text):
         super().__init__(13, [Label((2, 4), text, WOOD[1])])
 
     def draw(self, surface, skin, mouse) -> None:

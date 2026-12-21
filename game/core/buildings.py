@@ -24,6 +24,13 @@ class BuildingType:
     beds: int = 0                  # raises the fella limit
     text: str = ""                 # one line for the menus
     decoration: bool = False
+    cozy: int = 0                  # percent added to all prices, see Simulation.coziness
+    seats: int = 0                 # resting fellas sit here
+    # Only for looks:
+    glow: float = 0                # radius of its light at night, in tiles
+    sway: int = 0                  # how far the top moves in the wind, in pixels
+    leaves: bool = False           # drops leaves
+    connects: bool = False         # joins its neighbors: the stack exists as <stack>_0 to _15
 
 
 def load_buildings(path: Path = BUILDINGS_FILE) -> dict[str, BuildingType]:

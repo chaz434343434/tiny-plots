@@ -600,7 +600,72 @@ def bld_tree_tap(v) -> None:
     v.block(6, 11, 3, 4, 2, 1, CLAY[0])
 
 
-BUILDING_ART = {"sprinkler": bld_sprinkler, "workshop": bld_workshop, "cottage": bld_cottage,
+def deco_fence(v, mask: int = 10) -> None:
+    """Rails toward each neighbor in the mask: 1 north, 2 east, 4 south, 8 west."""
+    v.block(7, 7, 0, 2, 2, 9, WOOD[1])
+    v.block(7, 7, 9, 2, 2, 1, WOOD[2])
+    for z in (3, 6):
+        for bit, x, y, w, d in ((1, 7, 0, 2, 7), (2, 9, 7, 7, 2), (4, 7, 9, 2, 7), (8, 0, 7, 7, 2)):
+            if mask & bit:
+                v.block(x, y, z, w, d, 2, WOOD[2] if z == 6 else WOOD[1])
+
+
+def deco_tree(v) -> None:
+    v.slices[:] = make_tree()
+
+
+def deco_bench(v) -> None:
+    for x in (3, 27):
+        v.block(x, 4, 0, 2, 8, 3, WOOD[0])
+    v.block(2, 4, 3, 28, 8, 1, WOOD[2])
+    for y in (6, 9):
+        v.block(2, y, 3, 28, 1, 1, WOOD[1])
+    for x in (4, 26):
+        v.block(x, 3, 3, 2, 1, 7, WOOD[0])
+    v.block(2, 3, 6, 28, 1, 1, WOOD[1])
+    v.block(2, 3, 8, 28, 1, 2, WOOD[2])
+
+
+def deco_pond(v) -> None:
+    def inside(x, y, grow=0.0):
+        return ((x - 15.5) / (14 + grow)) ** 2 + ((y - 7.5) / (6 + grow)) ** 2 <= 1
+
+    rng = random.Random("pond")
+    for y in range(SIZE):
+        for x in range(32):
+            if inside(x, y):
+                v.put(x, y, 0, BLUE[0] if inside(x, y, -3) else BLUE[1])
+                if y % 3 == 1 and inside(x, y, -2) and (x // 4 + y) % 3 == 0:
+                    v.put(x, y, 1, BLUE[2])                    # glints, the moving slice
+            elif inside(x, y, 1.6):
+                stone = SKIN[1] if (x // 3 + y // 2) % 2 else SKIN[2]
+                v.block(x, y, 0, 1, 1, 2, stone)
+    for x, y in ((8, 9), (21, 6)):                             # lily pads
+        v.block(x, y, 2, 4, 2, 1, LEAF[2])
+        v.put(x + 1, y + (1 if x == 8 else 0), 3, PLUM[1] if x == 8 else CREAM)
+    for _ in range(5):                                         # reeds
+        x = rng.randint(24, 28)
+        v.block(x, 4 + rng.randint(0, 4), 2, 1, 1, rng.randint(3, 6), LEAF[1])
+
+
+def deco_statue(v) -> None:
+    """A stone fella with a carrot held high."""
+    dark, mid, light = BLUE[1], BLUE[2], CREAM
+    v.block(3, 3, 0, 10, 10, 2, WOOD[0])
+    v.block(4, 4, 2, 8, 8, 4, SKIN[0])
+    v.block(3, 3, 6, 10, 10, 1, SKIN[2])
+    v.block(6, 11, 3, 4, 1, 2, STRAW[1])                       # plaque
+    v.blob(7.5, 7.5, 3.4, 7, 6, lambda level, rim: dark if rim else mid)
+    v.blob(7.5, 7.5, 3.8, 12, 5, lambda level, rim: mid if rim else light)
+    v.blob(7.5, 7.5, 5.4, 16, 2, lambda level, rim: dark)
+    v.blob(7.5, 7.5, 3.2, 18, 2, lambda level, rim: mid)
+    v.block(12, 8, 10, 1, 1, 7, mid)
+    v.block(11, 7, 17, 3, 3, 3, ORANGE)
+    v.block(12, 8, 20, 1, 1, 2, LEAF[2])
+
+
+BUILDING_ART = {"fence": deco_fence, "tree": deco_tree, "bench": deco_bench, "pond": deco_pond,
+                "statue": deco_statue, "sprinkler": bld_sprinkler, "workshop": bld_workshop, "cottage": bld_cottage,
                 "mill": bld_mill, "jam_press": bld_jam_press, "cellar": bld_cellar,
                 "beehive": bld_beehive, "tree_tap": bld_tree_tap,
                 "crate": bld_crate, "market_stall": bld_market_stall, "hedge": deco_hedge,
@@ -612,11 +677,19 @@ def bld_plain(v) -> None:
     v.block(1, 1, 10, v.width - 2, SIZE - 2, 1, WOOD[2])
 
 
+def make_fence(mask: int):
+    v = Voxels()
+    deco_fence(v, mask)
+    return v.slices
+
+
 def make_building(kind):
     v = Voxels(width=kind.size[0] * SIZE)
     BUILDING_ART.get(kind.id, bld_plain)(v)                    # new buildings start as a shed
     return v.slices
 
+
+RIPPLES = {"deco_pond": [1]}         # slices that drift in small circles
 
 STACKS = {
     "cube": make_cube, "tree": make_tree, "fella": make_fella,
@@ -630,6 +703,7 @@ STACKS = {
        for crop in load_crops().values() for i in range(crop.stages)},
     **{item.stack: (lambda i=item: make_item(i.id)) for item in load_items(load_crops()).values()},
     **{kind.stack: (lambda k=kind: make_building(k)) for kind in load_all_building_types().values()},
+    **{f"deco_fence_{mask}": (lambda m=mask: make_fence(m)) for mask in range(16)},
     "cursor": lambda: make_cursor(CREAM),
     "cursor_locked": lambda: make_cursor(CLAY[1]),
 }
@@ -644,6 +718,10 @@ ICONS = {
     "icon_weed": ("CrCCCrC", "CCrCrCC", "CgCrCgC", "CCrgrCC", "CrCgCrC", "CCCgCCC", "CCCCCCC"),
     "icon_harvest": ("CCGCGCC", "CCCGCCC", "CooCooC", "CoooooC", "CyyyyyC", "CwywywC", "CCwwwCC"),
     "icon_carry": ("CCCCCCC", "wwwwwww", "wyyyyyw", "wwwwwww", "wyyyyyw", "wwwwwww", "CCCCCCC"),
+    "icon_chat": ("CCCCCCC", "CCCCCCC", "CCCCCCC", "bCCbCCb", "CCCCCCC", "CCCCCCC", "CCCCCCC"),
+    "icon_heart": ("CCCCCCC", "CrrCrrC", "rrrrrrr", "rrrrrrr", "CrrrrrC", "CCrrrCC", "CCCrCCC"),
+    "icon_note": ("CCCbbbb", "CCCbCCb", "CCCbCCb", "CCCbCCb", "CbbbCbb", "CbbbCbb", "CCCCCCC"),
+    "icon_wave": ("CoCoCoC", "CoCoCoC", "CoCoCoC", "oCooooo", "oooooCC", "CooooCC", "CCooCCC"),
     "icon_feed": ("CCCgCCC", "CCCgCCC", "CgggggC", "CCgggCC", "wCCgCCw", "wCCCCCw", "wwwwwww"),
     "icon_collect": ("CCCgCCC", "CCgggCC", "CgggggC", "CCCgCCC", "wCCgCCw", "wCCCCCw", "wwwwwww"),
 }
@@ -737,6 +815,8 @@ def write_stack(out_dir: Path, name: str, slices) -> None:
         img.save(folder / f"{name}_{i:02d}.png")
     width, height = slices[0].size
     info = {"layer_height": 1, "pivot": [width // 2, height // 2]}
+    if name in RIPPLES:
+        info["ripple"] = RIPPLES[name]
     (folder / f"{name}.json").write_text(json.dumps(info) + "\n")
 
 

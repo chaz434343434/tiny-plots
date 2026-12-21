@@ -11,8 +11,10 @@ import pygame
 from game.core.clock import NS_PER_SECOND, TICK_RATE, FixedClock
 from game.core.sim import Simulation
 from game.render.camera import PAN_SPEED, Camera
+from game.render.daylight import NightLight, day_share, sun_shear
 from game.render.fella_view import FellaView
 from game.render.palette import CREAM, INK, VOID
+from game.render.particles import Particles
 from game.render.renderer import Renderer
 from game.render.stack import StackSprite
 from game.render.viewport import INTERNAL_SIZE, fit, present, window_to_internal
@@ -28,6 +30,8 @@ MAX_FPS = 120  # rendering cap; logic speed does not depend on it
 
 ZOOM_KEYS = {pygame.K_EQUALS: 1, pygame.K_PLUS: 1, pygame.K_KP_PLUS: 1,
              pygame.K_MINUS: -1, pygame.K_KP_MINUS: -1}
+TURN_KEYS = {pygame.K_q: 1, pygame.K_e: -1}
+TURN_DELAY, TURN_REPEAT = 0.25, 0.07       # seconds, while a turn key is held
 
 
 class RateMeter:
@@ -62,6 +66,9 @@ class App:
         # A little left of center, so an open menu does not cover the first farm.
         self.camera = Camera(self.view.bounds[0] / 2 - 18, self.view.bounds[1] / 2, zoom=2)
         self.renderer = Renderer(self.camera)
+        self.particles = Particles(self.sim)
+        self.night = NightLight(INTERNAL_SIZE)
+        self.turn_wait = 0.0       # seconds until a held Q or E turns the view again
         self.hovered = None        # the Tile under the mouse, if any
         self.dragging = False      # a tool is being dragged across the world
         self.draw_ms = 0.0
@@ -101,6 +108,9 @@ class App:
             self.ui.back()
         elif key in ZOOM_KEYS:
             self.camera.step_zoom(ZOOM_KEYS[key])
+        elif key in TURN_KEYS:
+            self.camera.rotate(TURN_KEYS[key])
+            self.turn_wait = TURN_DELAY
         elif 0 <= key - pygame.K_1 < len(MENUS):
             self.ui.toggle(MENUS[key - pygame.K_1])
 
@@ -137,13 +147,18 @@ class App:
             return None
         return window_to_internal(pygame.mouse.get_pos(), self.window.size)
 
-    def pan_with_keys(self, seconds: float) -> None:
+    def move_with_keys(self, seconds: float) -> None:
         keys = pygame.key.get_pressed()
         move = pygame.Vector2(keys[pygame.K_d] - keys[pygame.K_a],
                               keys[pygame.K_s] - keys[pygame.K_w])
         if move:
             move.scale_to_length(PAN_SPEED * min(seconds, 0.1))
             self.camera.pan(move.x, move.y)
+        turn = keys[pygame.K_q] - keys[pygame.K_e]
+        self.turn_wait -= seconds
+        if turn and self.turn_wait <= 0:
+            self.camera.rotate(turn)
+            self.turn_wait = TURN_REPEAT
 
     # Frame
 
@@ -164,9 +179,13 @@ class App:
         ok = None
         if self.hovered and tools.tool is not Tool.NONE:
             ok = not tools.why_not(self.hovered)
+        time_of_day = day_share(self.sim.ticks / TICK_RATE)
+        self.view.sun = sun_shear(time_of_day)
         self.view.queue(self.renderer, self.hovered, ok, tools.ghost)
-        self.fella_view.queue(self.renderer, alpha)
+        self.fella_view.queue(self.renderer, alpha, self.view.sun)
         self.renderer.flush(self.internal)
+        self.particles.draw(self.internal, self.camera)
+        self.night.apply(self.internal, time_of_day, self.view.lamps(self.camera))
         self.ui.draw(self.internal, self.mouse_pos(), self.hovered)
         self.draw_ms += ((time.perf_counter() - start) * 1000 - self.draw_ms) * 0.05
         if self.show_debug:
@@ -208,12 +227,13 @@ class App:
             ticks = self.clock.advance(now - last)
             elapsed = (now - last) / NS_PER_SECOND
             last = now
-            self.pan_with_keys(elapsed)
+            self.move_with_keys(elapsed)
             self.camera.clamp(self.view.bounds)
             self.update_hover()
             for _ in range(ticks):
                 self.tick()
             self.view.update(elapsed)
+            self.particles.update(elapsed)
             self.ui.update(elapsed)
 
             self.draw(self.clock.alpha)

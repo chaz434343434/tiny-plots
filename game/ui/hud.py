@@ -46,7 +46,8 @@ class Hud(Container):
         self._shown = kinds
         self.panel = Panel((INTERNAL_SIZE[0] - MARGIN - WIDTH, MARGIN),
                            (WIDTH, 8 + ROW * (1 + len(kinds))))
-        rows = [Icon((6, 4), (12, ROW), self.art.coin),
+        rows = [Icon((6, 4), (WIDTH - 12, ROW), self._left(self.art.coin),
+                     tip=lambda: f"Gold\nCozy bonus: +{self.sim.coziness}% on prices"),
                 Label((0, 7), lambda: f"{economy.gold}", WOOD[0], right=WIDTH - 8)]
         for i, item_id in enumerate(kinds, start=1):
             item = economy.items[item_id]

@@ -51,4 +51,12 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   data/fella_types.json: hats (HATS in gen_stacks.py), bonuses and craft costs; workshops offer
   all of them (crafts_fellas). Click a production building for game/ui/make_menu.py.
   App warns in a toast when a tick takes over half its time budget (F3 shows tick ms).
-- Next: Phase 10, only when the user asks.
+- Phase 10 done. Decorations: data/decorations.json (cozy, glow, sway, leaves, seats, connects);
+  coziness = percent on all prices (Simulation.coziness, limits in shop.json).
+  core/leisure.py + FellaState.STROLL/RELAX: idle fellas sit, chat, wave; work interrupts it.
+  Simulation.events feeds render/particles.py. render/daylight.py: DAY_SECONDS, sky tint, lamps,
+  sun shear for StackSprite.shadow(). Sway = `lean`, ponds = `wave` with "ripple" slices in the
+  stack's json. Camera.rotate (Q/E): Renderer.add turns everything; use near= to sort something in
+  front, and angle=-camera.degrees for things that face the viewer. Never add y offsets to sort.
+  tools/bench_farm.py times a busy farm with 30 fellas.
+- Next: Phase 11, only when the user asks.

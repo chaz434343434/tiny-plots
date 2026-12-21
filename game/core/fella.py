@@ -24,6 +24,8 @@ class FellaState(Enum):
     WALK = "walking"
     WORK = "working"
     DONE = "done"
+    STROLL = "strolling"           # on the way to a bench
+    RELAX = "relaxing"
 
 
 @dataclass(frozen=True)
@@ -98,6 +100,10 @@ class Fella:
         self.fetched = False                   # FEED: ingredients are in hand, now deliver
         self.work_left = 0.0                   # in ticks at normal speed
         self.rest = 0
+        self.bored = 0                         # seconds without work
+        self.leisure = ""                      # "sit", "chat" or "wave" while not working
+        self.leisure_left = 0                  # ticks
+        self.seat: tuple | None = None         # (bench id, seat number, bench position)
         self.unreachable: set[Task] = set()    # skipped until the map changes
         self.unreachable_version = -1
 
@@ -164,7 +170,43 @@ class Fella:
                 return self.task
         elif self.state is FellaState.DONE:
             self.state = FellaState.IDLE
+        elif self.state in (FellaState.STROLL, FellaState.RELAX):
+            self._enjoy(board, paths)
         return None
+
+    def relax(self, what: str, ticks: int, path=(), seat: tuple | None = None,
+              path_version: int = -1) -> None:
+        """Start a break, walking somewhere first if there is a path."""
+        self.leisure, self.leisure_left, self.seat = what, ticks, seat
+        self.path, self.path_version = list(path), path_version
+        self.bored = 0
+        self.state = FellaState.STROLL if path else FellaState.RELAX
+
+    def stop_leisure(self) -> None:
+        if self.leisure:
+            self.leisure, self.seat, self.path = "", None, []
+            self.state, self.rest = FellaState.IDLE, 0
+
+    def _enjoy(self, board: TaskBoard, paths: Pathfinder) -> None:
+        """One tick of a break. Work always comes first."""
+        self.leisure_left -= 1
+        if self.leisure_left % REST_TICKS == 0:
+            self._forget_unreachable(paths)
+            if self._claim_nearest(board, self.enabled):
+                self.leisure, self.seat = "", None
+                return
+        if self.leisure_left <= 0:
+            self.stop_leisure()
+        elif self.state is FellaState.STROLL:
+            if self.path_version != paths.world.walk_version:
+                self.stop_leisure()
+            elif self._step():
+                self.state = FellaState.RELAX
+
+    def _forget_unreachable(self, paths: Pathfinder) -> None:
+        if self.unreachable_version != paths.world.walk_version:
+            self.unreachable.clear()
+            self.unreachable_version = paths.world.walk_version
 
     def drop_task(self, board: TaskBoard) -> None:
         if self.task:
@@ -184,9 +226,7 @@ class Fella:
 
     def _choose(self, board: TaskBoard, paths: Pathfinder) -> None:
         """Take the nearest open job of the most important kind that has any."""
-        if self.unreachable_version != paths.world.walk_version:
-            self.unreachable.clear()
-            self.unreachable_version = paths.world.walk_version
+        self._forget_unreachable(paths)
         if self.carrying.total:
             # Fill up on more goods first, then bring everything to storage.
             gathering = {TaskType.HARVEST, TaskType.CARRY, TaskType.COLLECT}
@@ -263,6 +303,12 @@ class Fella:
         if self.path_version != paths.world.walk_version:
             self.state = FellaState.PATHFIND
             return
+        if self._step():
+            self.work_left = self.rules.work_seconds[self.task.type] * TICK_RATE
+            self.state = FellaState.WORK
+
+    def _step(self) -> bool:
+        """Move along the path for one tick. True once at the end of it."""
         budget = self.rules.walk_tiles_per_second * self.type.speed / TICK_RATE
         while self.path and budget > 0:
             tx, ty = self.path[0]
@@ -280,6 +326,4 @@ class Fella:
                 self.y += dy / distance * budget
                 self.walked += budget
                 budget = 0
-        if not self.path:
-            self.work_left = self.rules.work_seconds[self.task.type] * TICK_RATE
-            self.state = FellaState.WORK
+        return not self.path

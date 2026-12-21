@@ -1,12 +1,13 @@
 """Ties the world, the job board, the fellas and the economy together."""
 
 import json
-from collections import Counter
+from collections import Counter, deque
 from pathlib import Path
 
 from game.core.clock import TICK_RATE
 from game.core.economy import Economy, load_items
 from game.core.fella import Fella, FellaRules, FellaType, load_fella_rules, load_fella_types
+from game.core.leisure import Leisure
 from game.core.pathfind import Pathfinder
 from game.core.production import KEEP_LIMIT, OUTPUT_LIMIT, Production, Recipe, reserved_items
 from game.core.progression import Progression
@@ -31,6 +32,8 @@ class Simulation:
         self.land_price = 0
         self._update_land_price()
         self.refund_share: float = shop["demolish_refund"]
+        self.cozy_repeats: int = shop["cozy_repeats"]
+        self.cozy_max: int = shop["cozy_max"]
         self.unlocked = {crop.id for crop in self.world.crops.values() if not crop.unlock_cost}
         self.progress = Progression()
         self.progress.set("crops_unlocked", len(self.unlocked))
@@ -40,6 +43,9 @@ class Simulation:
                                self.economy.storage)
         self.paths = Pathfinder(self.world)
         self.fellas: list[Fella] = []
+        self.leisure = Leisure(self.world.seed)
+        # What just happened, as (kind, x, y) in tiles, for effects. Old entries fall out.
+        self.events: deque[tuple[str, float, float]] = deque(maxlen=64)
         self.ticks = 0
         self.harvested: Counter[str] = Counter()    # crop id -> count, all time
 
@@ -148,6 +154,7 @@ class Simulation:
             return False
         self.economy.spend(self.world.building_types[type_id].cost)
         self.world.add_building(type_id, x, y)
+        self.events.append(("build", x, y))
         if self.world.building_types[type_id].decoration:
             self.progress.add("decorations_placed")
         self._sync_production()
@@ -180,6 +187,15 @@ class Simulation:
         if production:
             production.empty_out().move_to(self.economy.storage)
         return True
+
+    @property
+    def coziness(self) -> int:
+        """Percent added to prices. Only the first few of each decoration count,
+        so a varied garden beats a field of fences."""
+        counts = Counter(b.type.id for b in self.world.buildings.values())
+        kinds = self.world.building_types
+        return min(self.cozy_max, sum(kinds[type_id].cozy * min(n, self.cozy_repeats)
+                                      for type_id, n in counts.items()))
 
     # Production
 
@@ -259,7 +275,9 @@ class Simulation:
         used = {fella.name for fella in self.fellas}
         name = next((n for n in self.rules.names if n not in used), None)
         name = name or f"Fella {len(self.fellas) + 1}"
-        return self.add_fella(name, cells[0] if cells else self.fellas[0].cell,
+        cell = cells[0] if cells else self.fellas[0].cell
+        self.events.append(("fella", *cell))
+        return self.add_fella(name, cell,
                               self.fella_types[type_id].priority, type_id)
 
     def scan(self) -> None:
@@ -270,6 +288,8 @@ class Simulation:
             made = production.recipe.outputs if production.recipe else {}
             production.enough = bool(made) and all(
                 not items[i].price and storage[i] >= KEEP_LIMIT for i in made)
+        self.economy.bonus = self.coziness
+        self.leisure.update(self.fellas, self.paths)
         self.economy.reserved = reserved_items(self.production.values())
         for building in self.world.buildings.values():
             aura = building.type.aura
@@ -320,6 +340,7 @@ class Simulation:
             self.harvested[crop_id] += 1
             self.progress.add("harvested")
             fella.carrying.add(crop_id)
+            self.events.append(("harvest", *task.cell))
         elif task.type is TaskType.FEED:
             self.board.production_at(*task.cell).load(fella.carrying)
         elif task.type is TaskType.COLLECT:

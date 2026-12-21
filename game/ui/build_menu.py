@@ -9,6 +9,11 @@ from game.ui.widgets import Button, Icon, Label, Panel, Row, ScrollList
 ROW_HEIGHT = 44
 
 
+def decoration_text(kind, sim: Simulation) -> str:
+    lines = [kind.text, f"Cozy: +{kind.cozy}% on all prices", f"(the first {sim.cozy_repeats} count)"]
+    return "\n".join(line for line in lines if line)
+
+
 def building_row(kind, sim: Simulation, tools: WorldTools, art: UiArt) -> Row:
     """A row that picks a building or decoration to place. Also used by the shop."""
     w, h = kind.size
@@ -19,7 +24,7 @@ def building_row(kind, sim: Simulation, tools: WorldTools, art: UiArt) -> Row:
               lambda: WOOD[1] if kind.cost <= sim.economy.gold else CLAY[0])],
         lambda: tools.pick(Tool.BUILD, kind.id),
         lambda: (tools.tool, tools.choice) == (Tool.BUILD, kind.id),
-        f"{w}x{h} tiles\n" + ("Just for looks" if kind.decoration else kind.text))
+        f"{w}x{h} tiles\n" + (decoration_text(kind, sim) if kind.decoration else kind.text))
 
 
 class BuildMenu(Panel):

@@ -11,6 +11,7 @@ from game.ui.widgets import Button, Checkbox, Icon, Label, Panel, Row, ScrollLis
 JOB_NAMES = {TaskType.PLANT: "Plant", TaskType.WATER: "Water", TaskType.WEED: "Pull weeds",
              TaskType.HARVEST: "Harvest", TaskType.CARRY: "Carry", TaskType.FISH: "Fish",
              TaskType.FEED: "Supply", TaskType.COLLECT: "Collect", TaskType.CRAFT: "Craft"}
+LEISURE_NAMES = {"sit": "Relaxing", "chat": "Chatting", "wave": "Waving"}
 PERSON_HEIGHT = 20
 
 
@@ -53,7 +54,7 @@ class FellaMenu(Panel):
     def _person(self, fella: Fella) -> Row:
         def doing() -> str:
             if fella.task is None:
-                return "Resting"
+                return LEISURE_NAMES.get(fella.leisure, "Resting")
             return "Delivering" if fella.task.deliver else JOB_NAMES[fella.task.type]
 
         return Row(PERSON_HEIGHT, [

@@ -23,3 +23,10 @@ FOG = (118, 128, 158)      # locked land
 WET = (176, 170, 196)      # watered soil
 GHOST_OK = (150, 235, 150)     # building preview that fits
 GHOST_BAD = (245, 120, 120)    # ...and one that does not
+DAWN = (255, 226, 204)
+DUSK = (255, 206, 168)
+TWILIGHT = (160, 146, 204)
+NIGHT = (108, 116, 184)
+LAMP = ((190, 160, 170), (226, 196, 172), (255, 234, 196))    # lantern light, outside to inside
+TINTS = ("FOG", "WET", "GHOST_OK", "GHOST_BAD", "DAWN", "DUSK", "TWILIGHT", "NIGHT", "LAMP",
+         "TINTS")
