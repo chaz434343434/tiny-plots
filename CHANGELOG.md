@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- Drag the gold panel, every button and every menu wherever you like; small dots show what
+  can be dragged, and the game remembers the places
+- Settings: "Put buttons back"
+
 ## 1.2.0
 
 - More and taller grass that sways in the wind and bends around fellas

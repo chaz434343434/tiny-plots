@@ -109,6 +109,7 @@ class App:
         self.carried = False
         self.place_in = 0.0
         self.cutout = Cutout()
+        self.move_cursor = False   # the mouse looks like four arrows, over a grip
         self.internal = pygame.Surface(INTERNAL_SIZE)
         self.menus_image: pygame.Surface | None = None     # only when menus are smaller
         self.clock = FixedClock()
@@ -203,13 +204,19 @@ class App:
         room = pygame.Rect((0, 0), INTERNAL_SIZE)
         if self.ui.menu or self.settings.desktop_spot is None:
             room.height -= 24
-        if self.ui.hint_shown:                 # also while resting, or the farm would hop
-            scale, _ = ui_layout(self.window.size, self.smaller)
-            room.height = self.ui.hint_card.rect.y * scale // fit(self.window.size)[0]
-        if self.ui.menu:
-            scale, _ = ui_layout(self.window.size, self.smaller)
-            room.left = (MENU_WIDTH + 8) * scale // fit(self.window.size)[0]
-            room.width = INTERNAL_SIZE[0] - room.left
+        size = ui_layout(self.window.size, self.smaller)[1]
+        across = INTERNAL_SIZE[0] / size[0]
+        layout = self.settings.layout
+        if self.ui.hint_shown and "hint" not in layout:    # also while resting, or it would hop
+            room.height = int(self.ui.hint_card.rect.y * across)
+        if self.ui.menu:                       # the wider side of the menu, unless it is halfway
+            menu = self.ui.menus[self.ui.menu].rect
+            left, right = int((menu.right + 4) * across), int((menu.left - 4) * across)
+            if max(INTERNAL_SIZE[0] - left, right) >= 0.55 * INTERNAL_SIZE[0]:
+                if INTERNAL_SIZE[0] - left >= right:
+                    room.width, room.left = INTERNAL_SIZE[0] - left, left
+                else:
+                    room.width = right
         return room
 
     def frame_farm(self, seconds: float) -> None:
@@ -229,7 +236,7 @@ class App:
             desktop.frame(self.camera, self.farm, room, (0, 0) if self.ui.menu else self.offset,
                           None if first or self.carried else seconds)
         looking = (pygame.mouse.get_focused() or self.ui.menu or self.ui.popup or self.show_debug
-                   or self.carry or self.ui.tools.tool is not Tool.NONE)
+                   or self.carry or self.ui.mover.held or self.ui.tools.tool is not Tool.NONE)
         self.awake = max(self.awake, AWAKE_SECONDS) if looking else self.awake - seconds
         self.ui.resting = self.awake <= 0
 
@@ -367,6 +374,7 @@ class App:
             self.ui.back()
         elif event.type == pygame.MOUSEBUTTONUP and event.button == pygame.BUTTON_LEFT:
             self.dragging = False
+            self.ui.drop()
             self.ui.release()
             carry, self.carry = self.carry, None
             if carry and not self.carried:
@@ -407,7 +415,7 @@ class App:
     def press(self) -> None:
         """A left click. The UI gets it first; only clicks it leaves reach the world."""
         pos = self.mouse_pos()
-        if pos is None or self.ui.click(self.ui_mouse()):
+        if pos is None or self.ui.grab(self.ui_mouse()) or self.ui.click(self.ui_mouse()):
             return
         self.update_hover()
         if self.ui.tools.tool is not Tool.NONE:
@@ -446,6 +454,10 @@ class App:
         before = self.hovered
         pos, over = self.mouse_pos(), self.ui_mouse()
         self.ui.drag(over)
+        if self.ui.on_grip(over) != self.move_cursor:
+            self.move_cursor = not self.move_cursor
+            pygame.mouse.set_cursor(pygame.SYSTEM_CURSOR_SIZEALL if self.move_cursor
+                                    else pygame.SYSTEM_CURSOR_ARROW)
         self.hovered = None if self.ui.contains(over) else self.view.tile_at(self.camera, pos)
         if self.dragging and self.hovered and self.hovered is not before:
             self.use_tool(dragging=True)

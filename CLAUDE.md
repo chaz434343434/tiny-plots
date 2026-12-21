@@ -102,4 +102,7 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
 - 1.2.0: render/critters.py, animals that are pure functions of time ("visitors" in the building
   data; lanterns always draw moths). Fireflies are drawn after the night tint, the rest before.
   WorldView.feet (set by App.draw) bends grass under fellas. "smoke" = chimney position.
+- 1.3.0: ui/movable.py, every UI piece can be dragged (settings.layout, shares of the free room).
+  New pieces must be listed in GameUi._pieces. App.press asks ui.grab first; the click of a
+  button that was not dragged comes with ui.drop. GameUi.click still clicks at once.
 - All phases of PLAN.md are done. Left: its stretch goals, itch.io upload, key remapping.

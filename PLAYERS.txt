@@ -14,6 +14,8 @@ PLAY
   The farm sits right on your desktop. Drag it with the left mouse button to move it. Its
   menus appear when the mouse is over it. Prefer a window? Game menu, Settings.
 
+  Small dots on a button or menu mean that you can drag it to another place.
+
   Left click        use, pick, build
   Right click, Esc  put away, close; Esc also pauses
   W A S D           move the view (or drag with the middle mouse button), if it does not all fit

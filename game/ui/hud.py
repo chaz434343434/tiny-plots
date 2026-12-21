@@ -8,19 +8,21 @@ from game.core.sim import Simulation
 from game.render.palette import CREAM, INK, STRAW, WOOD
 from game.render.viewport import INTERNAL_SIZE
 from game.ui.art import UiArt
-from game.ui.widgets import Button, Container, Icon, Label, Panel
+from game.ui.movable import Loose
+from game.ui.widgets import Button, Icon, Label, Panel
 
 MARGIN = 4
 ROW = 14
-WIDTH = 78
+WIDTH = 84
 TOAST_SECONDS = 1.8
 GOAL_SECONDS = 5.0
 
 
-class Hud(Container):
+class Hud(Loose):
     def __init__(self, sim: Simulation, art: UiArt,
                  sound: Callable[[str], object] = lambda name: None):
         super().__init__((0, 0), INTERNAL_SIZE, [])
+        self.size = INTERNAL_SIZE
         self.sim, self.art, self.sound = sim, art, sound
         economy = sim.economy
         self.seen_earned = economy.earned
@@ -36,10 +38,12 @@ class Hud(Container):
         self.resize(INTERNAL_SIZE)
 
     def resize(self, size: tuple[int, int]) -> None:
-        self.rect.size = size
+        self.size = size
         left, bottom = size[0] - MARGIN - WIDTH, size[1] - MARGIN
-        self.sell_button.offset = left, bottom - 32
-        self.auto_button.offset = left, bottom - 15
+        # Where things are until the player drags them somewhere else.
+        self.usual = {"gold": (left, MARGIN), "sell": (left, bottom - 32),
+                      "auto": (left, bottom - 15)}
+        self.sell_button.offset, self.auto_button.offset = self.usual["sell"], self.usual["auto"]
         self._shown = None
         self.refresh()
 
@@ -63,7 +67,7 @@ class Hud(Container):
         if kinds == self._shown:
             return
         self._shown = kinds
-        self.panel = Panel((self.rect.width - MARGIN - WIDTH, MARGIN),
+        self.panel = Panel(self.usual["gold"],
                            (WIDTH, 8 + ROW * (1 + len(kinds))))
         rows = [Icon((6, 4), (WIDTH - 12, ROW), self._left(self.art.coin),
                      tip=lambda: f"Gold\nCozy bonus: +{self.sim.coziness}% on prices"),
@@ -76,6 +80,7 @@ class Hud(Container):
                      Label((0, 7 + i * ROW), lambda k=item_id: f"{economy.storage[k]}", INK,
                            right=WIDTH - 8)]
         self.panel.set_children(rows)
+        self.panel.hold = self.panel.rect.height
         self.children = [self.panel, self.sell_button, self.auto_button]
         self.place(0, 0)
 
@@ -86,8 +91,10 @@ class Hud(Container):
         row.blit(image, image.get_rect(center=(6, row.get_height() // 2)))
         return row
 
-    def contains(self, pos) -> bool:
-        return any(child.rect.collidepoint(pos) for child in self.children)
+    def pieces(self):
+        for name, piece in (("gold", self.panel), ("sell", self.sell_button),
+                            ("auto", self.auto_button)):
+            yield name, piece, self.usual[name]
 
     def say(self, text: str, seconds: float = TOAST_SECONDS) -> None:
         self.toasts = [t for t in self.toasts if t[0] != text][-3:] + [[text, seconds]]
@@ -110,12 +117,15 @@ class Hud(Container):
 
     def draw(self, surface, skin, mouse) -> None:
         super().draw(surface, skin, mouse)
-        y = self.panel.rect.bottom + 3
+        panel, step = self.panel.rect, 14
+        y = panel.bottom + 3
+        if y + 4 * step > self.size[1]:                    # no room below: stack them upward
+            y, step = panel.top - 15, -14
         for text, left in reversed(self.toasts):
             image = skin.font.render(text, STRAW[2] if text.startswith("+") else CREAM)
             box = pygame.Surface((image.get_width() + 6, 12))
             box.fill(INK)
             box.blit(image, (3, 2))
             box.set_alpha(min(255, int(left / 0.5 * 255)))
-            surface.blit(box, (self.panel.rect.right - box.get_width(), y))
-            y += 14
+            surface.blit(box, (max(2, panel.right - box.get_width()), y))
+            y += step

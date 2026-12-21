@@ -12,7 +12,7 @@ class HintCard(Panel):
     def __init__(self, hints: Hints, font: PixelFont):
         super().__init__((0, 0), (WIDTH, 60))
         self.hints, self.font = hints, font
-        self._shown = None
+        self._shown, self.usual = None, (0, 0)
 
     def refresh(self, left: int, right: int, bottom: int) -> bool:
         """Stand centered between left and right. False when there is nothing to show."""
@@ -25,6 +25,7 @@ class HintCard(Panel):
         if (hint, spot) != self._shown:
             self._shown = hint, spot
             self.offset, self.rect.size = spot, (WIDTH, height)
+            self.usual, self.hold = spot, height
             self.set_children([
                 Label((self.PAD, 8), hint.title),
                 Label((0, 8), f"{self.hints.step + 1} of {len(self.hints.cards)}", WOOD[1],

@@ -1,7 +1,7 @@
 """Player preferences. Kept in their own file, apart from the farm."""
 
 import json
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from game.core.save import write_safely
@@ -26,23 +26,30 @@ class Settings:
     on_top: bool = True
     desktop_size: str = "Medium"
     desktop_spot: list | None = None       # middle of the farm on the desktop
+    layout: dict = field(default_factory=dict)     # where menus were dragged to, see ui/movable.py
 
     def __post_init__(self):
         """Anything odd in the file goes back to its default."""
-        for field in fields(self):
-            value = getattr(self, field.name)
-            if field.type in (float, "float"):
+        layout = self.layout if isinstance(self.layout, dict) else {}
+        self.layout = {name: spot for name, spot in layout.items()
+                       if isinstance(spot, list) and len(spot) == 2
+                       and all(type(n) in (int, float) and 0 <= n <= 1 for n in spot)}
+        for entry in fields(self):
+            if entry.name == "layout":
+                continue
+            value = getattr(self, entry.name)
+            if entry.type in (float, "float"):
                 fine = isinstance(value, (int, float)) and not isinstance(value, bool) \
                     and 0 <= value <= 1
-            elif field.type in (bool, "bool"):
+            elif entry.type in (bool, "bool"):
                 fine = isinstance(value, bool)
-            elif field.name == "desktop_spot":
+            elif entry.name == "desktop_spot":
                 fine = value is None or (isinstance(value, list) and len(value) == 2
                                          and all(type(n) is int and abs(n) < 10**6 for n in value))
             else:
-                fine = not isinstance(value, bool) and value in CHOICES[field.name]
+                fine = not isinstance(value, bool) and value in CHOICES[entry.name]
             if not fine:
-                setattr(self, field.name, field.default)
+                setattr(self, entry.name, entry.default)
 
 
 class SettingsFile:

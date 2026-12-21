@@ -60,8 +60,19 @@ def nine_slice(image: pygame.Surface, size: tuple[int, int], corner: int = CORNE
     return out
 
 
+def draw_grip(surface: pygame.Surface, spot: pygame.Rect, mouse: Pos | None,
+              color=SKIN[0]) -> None:
+    """Small raised dots that say "drag me". They light up under the mouse."""
+    near = mouse is not None and spot.inflate(4, 4).collidepoint(mouse)
+    for x in range(spot.x, spot.right, 3):
+        for y in range(spot.y, spot.bottom, 3):
+            surface.fill(WOOD[0], (x, y, 2, 2))
+            surface.fill(CREAM if near else color, (x, y, 1, 1))
+
+
 class Widget:
     clickable = False
+    grip = False               # shows dots, as the player can drag it (see movable.py)
 
     def __init__(self, offset: Pos, size: tuple[int, int], tip: Text = ""):
         self.offset, self.tip = offset, tip
@@ -136,7 +147,14 @@ class Button(Widget):
         skin.box(surface, name, self.rect)
         content = (skin.images[self.image] if self.image
                    else skin.font.render(value_of(self.text), CREAM if enabled else SKIN[0]))
-        surface.blit(content, content.get_rect(center=self.rect.center))
+        middle = self.rect.centerx + (4 if self.grip else 0)
+        surface.blit(content, content.get_rect(center=(middle, self.rect.centery)))
+        if self.grip:
+            draw_grip(surface, self.grip_spot, mouse, SKIN[2])
+
+    @property
+    def grip_spot(self) -> pygame.Rect:
+        return pygame.Rect(self.rect.x + 4, self.rect.centery - 4, 5, 8)
 
     def click(self, pos) -> bool:
         if not self.rect.collidepoint(pos):
@@ -402,6 +420,7 @@ class Panel(Container):
     """A framed window. Swallows every click inside it."""
 
     PAD = 7
+    hold = 0                  # height of the part to drag it by, if more than the title
     pauses = False             # as a popup: the farm stands still while it is open
     is_title = False
 
@@ -422,6 +441,12 @@ class Panel(Container):
     def draw(self, surface, skin, mouse) -> None:
         skin.box(surface, "panel", self.rect)
         super().draw(surface, skin, mouse)
+        if self.grip:
+            draw_grip(surface, self.grip_spot, mouse)
+
+    @property
+    def grip_spot(self) -> pygame.Rect:
+        return pygame.Rect(self.rect.centerx - 9, self.rect.y + 3, 17, 5)
 
     def click(self, pos) -> bool:
         super().click(pos)

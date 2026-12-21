@@ -120,10 +120,14 @@ class SettingsPanel(Panel):
                                  inner, tip))
             y += 14
         y += 5
-        rows.append(Button((self.PAD, y), (inner, 16),
-                           lambda: "Tutorial restarted" if self.restarted else "Restart tutorial",
-                           self._restart, lambda: not self.restarted,
-                           tip="Shows all cards again.\nYour farm stays as it is"))
+        half = inner // 2 - 1
+        rows += [Button((self.PAD, y), (half, 16),
+                        lambda: "Restarted!" if self.restarted else "Restart tutorial",
+                        self._restart, lambda: not self.restarted,
+                        tip="Shows all cards again.\nYour farm stays as it is"),
+                 Button((width - self.PAD - half, y), (half, 16), "Put buttons back",
+                        self._reset_layout, lambda: bool(settings.layout),
+                        tip="Buttons and menus go back to\nwhere they were at first")]
         y += 19
         rows.append(Button((self.PAD, y), (inner, 16),
                            lambda: f"Size on the desktop: {settings.desktop_size}",
@@ -141,6 +145,9 @@ class SettingsPanel(Panel):
     def _restart(self) -> None:
         self.restart_tutorial()
         self.settings.hints = self.restarted = True
+
+    def _reset_layout(self) -> None:
+        self.settings.layout = {}
 
     def _next(self, name: str, choices: tuple) -> None:
         now = choices.index(getattr(self.settings, name))

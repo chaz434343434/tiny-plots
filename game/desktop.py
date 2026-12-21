@@ -132,7 +132,8 @@ def frame(camera: Camera, farm: pygame.Rect, room: pygame.Rect, offset=(0, 0),
                                                 (top, bottom, room.top, room.bottom))):
         middle, half = INTERNAL_SIZE[i] / 2, (high - low) / 2
         if high - low <= far - near:
-            spot = near + far if room.left else 2 * middle      # beside an open menu: centered
+            # Beside an open menu: centered there.
+            spot = near + far if room.width < INTERNAL_SIZE[0] else 2 * middle
             spot = max(near + half, min(far - half, spot / 2 + offset[i]))
             want = ((low + high) / 2 - spot + middle) / scales[i]
             if seconds is not None and abs(want - now[i]) * scales[i] > 0.5:

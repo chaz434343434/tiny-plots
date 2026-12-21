@@ -20,18 +20,19 @@ from game.ui.game_menu import GameMenu, SaveInfo
 from game.ui.goals_menu import GoalsMenu
 from game.ui.guide import GuidePanel
 from game.ui.hint_card import HintCard
-from game.ui.hud import MARGIN, Hud
+from game.ui.hud import MARGIN, WIDTH, Hud
 from game.ui.make_menu import MakeMenu
+from game.ui.movable import Loose, Mover
 from game.ui.screens import Actions, NewFarmQuestion, PauseMenu, SettingsPanel, TitleScreen, nothing
 from game.ui.seed_menu import SeedMenu
 from game.ui.shop import Shop
 from game.ui.tools import Tool, WorldTools
-from game.ui.widgets import Button, Container, Panel, Skin, draw_tooltip
+from game.ui.widgets import Button, Container, Panel, Skin, Widget, draw_tooltip
 
 MENU_WIDTH = 166
 TOOLBAR_HEIGHT = 16
 MENUS = ("Seeds", "Build", "Fellas", "Shop", "Goals", "Game")
-BUTTON_WIDTH = 39
+BUTTON_WIDTH = 44
 DIM = 110                  # how much the farm darkens while paused, of 255
 
 
@@ -43,6 +44,7 @@ class GameUi:
         self.sim, self.skin, self.sound = sim, Skin(), sound
         self.art = UiArt(sim, item_sprites)
         self.saving, self.settings = saving or SaveInfo(), settings or Settings()
+        self.mover = Mover(self.settings)
         self.actions = actions or Actions()
         self.popups: list[Panel] = []          # the last one covers everything until closed
         self.hud = Hud(sim, self.art, sound)
@@ -79,14 +81,67 @@ class GameUi:
             if old["Make"].building_id in sim.production:
                 self.menus["Make"].show(old["Make"].building_id)
         step = BUTTON_WIDTH + 2
-        self.toolbar = Container((MARGIN, bar_y), (len(MENUS) * step - 2, TOOLBAR_HEIGHT), [
-            Button((i * step, 0), (BUTTON_WIDTH, TOOLBAR_HEIGHT), name,
+        self.usual_menu = spot
+        self.usual_bar = [(MARGIN + i * step, bar_y) for i in range(len(MENUS))]
+        self.toolbar = Loose((0, 0), screen, [
+            Button(self.usual_bar[i], (BUTTON_WIDTH, TOOLBAR_HEIGHT), name,
                    lambda n=name: self.toggle(n), active=lambda n=name: self.menu == n,
                    tip=f"{name} (key {i + 1})")
             for i, name in enumerate(MENUS)])
         self.toolbar.place(0, 0)
         for popup in self.popups:
             popup.center(screen)
+        self.arrange()
+
+    # Dragging things to another place
+
+    def _pieces(self):
+        """(name in the settings, widget, usual place) of everything that can be dragged."""
+        yield from self.hud.pieces()
+        for name, button, usual in zip(MENUS, self.toolbar.children, self.usual_bar):
+            yield f"button {name}", button, usual
+        for name, menu in self.menus.items():
+            yield f"menu {name}", menu, self.usual_menu
+        if self.hint_card and self.hint_shown:
+            yield "hint", self.hint_card, self.hint_card.usual
+
+    def arrange(self) -> None:
+        self.mover.arrange(self._pieces(), self.size)
+
+    def _piece_at(self, pos) -> tuple[str, Widget] | None:
+        """What the mouse would drag from here."""
+        if pos is None or not self.contains(pos):
+            return None
+        if self.popup:
+            return ("popup", self.popup) if (self.popup.grip and self.mover.can_hold(
+                self.popup, pos)) else None
+        names = {id(piece): name for name, piece, _ in self._pieces()}
+        for layer in self.layers:
+            for piece in (layer.children if isinstance(layer, Loose) else [layer]):
+                if piece.rect.collidepoint(pos):           # the topmost one, or none at all
+                    return ((names[id(piece)], piece) if self.mover.can_hold(piece, pos) else None)
+        return None
+
+    def grab(self, pos) -> bool:
+        """The mouse went down. True when this may become a drag; then `drop` decides."""
+        found = self._piece_at(pos)
+        if found:
+            self.mover.grab(*found, pos)
+        return found is not None
+
+    def drop(self) -> None:
+        """The mouse went up: a piece stays where it is now, or gets its click after all."""
+        name = self.mover.held.name if self.mover.held else ""
+        clicked = self.mover.drop(self.size, keep=name != "popup")
+        if clicked is not None:
+            self.click(clicked)
+
+    def on_grip(self, pos) -> bool:
+        """The mouse is over the dots of something, or drags it."""
+        if self.mover.held:
+            return self.mover.held.moved
+        found = self._piece_at(pos)
+        return bool(found) and found[1].grip_spot.inflate(4, 4).collidepoint(pos)
 
     # Menus
 
@@ -136,6 +191,7 @@ class GameUi:
     def show(self, popup: Panel) -> None:
         self.release()
         popup.center(self.size)
+        popup.grip = not popup.is_title and bool(popup.fixed)      # held by the title
         self.popups.append(popup)
 
     def close_popup(self) -> None:
@@ -186,8 +242,9 @@ class GameUi:
     def contains(self, pos) -> bool:
         if self.popup:
             return pos is not None
-        return pos is not None and not self.resting and (self.hud.contains(pos) or any(
-            layer.rect.collidepoint(pos) for layer in self.layers if layer is not self.hud))
+        return pos is not None and any(
+            layer.contains(pos) if isinstance(layer, Loose) else layer.rect.collidepoint(pos)
+            for layer in self.layers)
 
     def click(self, pos) -> bool:
         if not self.contains(pos):
@@ -208,6 +265,7 @@ class GameUi:
 
     def drag(self, pos) -> None:
         if pos is not None:
+            self.mover.drag(pos, self.size)
             for layer in self.layers:
                 layer.drag(pos)
 
@@ -240,11 +298,12 @@ class GameUi:
         crowded = not self.dims and self.tools.tool is Tool.LAND
         self.hint_shown = bool(
             self.hint_card and self.settings.hints and not crowded and self.hint_card.refresh(
-                MARGIN + MENU_WIDTH, self.hud.panel.rect.x, self.toolbar.rect.y - 4))
+                MARGIN + MENU_WIDTH, self.size[0] - MARGIN - WIDTH, self.usual_bar[0][1] - 4))
+        self.arrange()
 
     def draw(self, surface: pygame.Surface, mouse, hovered: Tile | None) -> None:
         if not self.on_title:
-            for layer in self._base_layers:
+            for layer in reversed(self._base_layers):      # the first one gets the clicks
                 layer.draw(surface, self.skin, None if self.popup else mouse)
             if self.tools.status:
                 self._draw_status(surface)
@@ -257,15 +316,15 @@ class GameUi:
         if self.popup:
             self.popup.draw(surface, self.skin, mouse)
         if mouse is not None:
-            tip = (next((t for layer in self.layers if (t := layer.tip_at(mouse))), "")
+            tip = "Drag to move" if self.on_grip(mouse) else (next((t for layer in self.layers if (t := layer.tip_at(mouse))), "")
                    if self.contains(mouse) else self.world_tip(hovered))
-            if tip:
+            if tip and not self.mover.held:
                 draw_tooltip(surface, self.skin, tip, mouse)
 
     def _draw_status(self, surface: pygame.Surface) -> None:
         """What is in hand, centered between the menu and the gold panel."""
         image = self.skin.font.render(f"{self.tools.status}\nRight-click to stop", CREAM)
-        middle = (MARGIN + MENU_WIDTH + self.hud.panel.rect.x) // 2
+        middle = (MARGIN + MENU_WIDTH + self.size[0] - MARGIN - WIDTH) // 2
         box = image.get_rect(midtop=(middle, MARGIN + 3)).inflate(8, 6)
         pygame.draw.rect(surface, INK, box, border_radius=2)
         surface.blit(image, (box.x + 4, box.y + 3))
