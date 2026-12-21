@@ -399,6 +399,8 @@ class App:
             return
         elif key == pygame.K_g:
             self.ui.show_guide()
+        elif key == pygame.K_r:
+            self.ui.tools.turn(self.hovered)
         elif key in ZOOM_KEYS:
             self.zoom_view(ZOOM_KEYS[key])
         elif key in TURN_KEYS:
@@ -517,7 +519,7 @@ class App:
         self.view.sun = sun_shear(time_of_day)
         self.view.feet = {fella.cell: ((fella.x + 0.5) * TILE, (fella.y + 0.5) * TILE)
                           for fella in self.sim.fellas}
-        self.view.queue(self.renderer, self.hovered, ok, tools.ghost)
+        self.view.queue(self.renderer, self.hovered, ok, tools.ghost, tools.turns)
         self.fella_view.queue(self.renderer, alpha, self.view.sun)
         self.renderer.flush(self.internal)
         self.particles.draw(self.internal, self.camera)

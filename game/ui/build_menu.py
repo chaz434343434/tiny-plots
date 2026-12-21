@@ -1,4 +1,4 @@
-"""Place, move and demolish buildings and decorations."""
+"""Place, move, rotate and demolish buildings and decorations."""
 
 from game.core.sim import Simulation
 from game.render.palette import CLAY, WOOD
@@ -32,12 +32,15 @@ class BuildMenu(Panel):
         super().__init__(offset, size, "Build", on_close)
         width, height = size
         inner = width - 2 * self.PAD
-        half = (inner - 3) // 2
+        third = (inner - 4) // 3
         self.list = ScrollList((self.PAD, 40), (inner, height - 47))
         self.set_children([
-            Button((self.PAD, 22), (half, 14), "Move", lambda: tools.pick(Tool.MOVE),
+            Button((self.PAD, 22), (third, 14), "Move", lambda: tools.pick(Tool.MOVE),
                    active=lambda: tools.tool is Tool.MOVE, tip="Moving is free"),
-            Button((self.PAD + inner - half, 22), (half, 14), "Demolish",
+            Button((self.PAD + third + 2, 22), (third, 14), "Rotate", lambda: tools.pick(Tool.TURN),
+                   active=lambda: tools.tool is Tool.TURN,
+                   tip="Turns a building. Or point\nat it and press R"),
+            Button((self.PAD + inner - third, 22), (third, 14), "Demolish",
                    lambda: tools.pick(Tool.DEMOLISH), active=lambda: tools.tool is Tool.DEMOLISH,
                    tip=f"Gives back {sim.refund_share:.0%} of the price"),
             self.list])

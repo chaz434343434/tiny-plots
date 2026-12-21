@@ -12,7 +12,8 @@ TABS = ("Crops", "Recipes", "Fellas", "Controls")
 CONTROLS = (("Left click", "Use, pick, build"), ("Right click", "Put away, close"),
             ("Esc", "The same, or pause"), ("W A S D", "Move the view"),
             ("Middle mouse drag", "Move the view"), ("Mouse wheel, + -", "Zoom"),
-            ("Q E", "Turn the view"), ("1 to 6", "Open the menus"), ("G", "This guide"),
+            ("Q E", "Turn the view"), ("R", "Rotate a building"),
+            ("1 to 6", "Open the menus"), ("G", "This guide"),
             ("F11", "Full screen"), ("F3", "Speed info"))
 
 

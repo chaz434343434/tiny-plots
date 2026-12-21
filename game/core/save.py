@@ -73,6 +73,8 @@ def dump(sim: Simulation) -> dict:
             "crops": [[x, y, t.crop.type.id, t.crop.progress, t.crop.water, t.crop.weeds,
                        t.crop.age] for (x, y), t in world.planted.items()],
             "buildings": [[b.id, b.type.id, b.x, b.y] for b in world.buildings.values()],
+            # Not part of the list above, so older versions of the game can still read it.
+            "turned": {b.id: b.turns for b in world.buildings.values() if b.turns},
             "next_building": world._next_building,
             "piles": [[x, y, _stock(pile)] for (x, y), pile in world.piles.items()],
             "walk_version": world.walk_version},
@@ -143,7 +145,8 @@ def restore(data: dict) -> Simulation:
             world.planted[x, y] = tile
     for building_id, type_id, x, y in w["buildings"]:
         if type_id in world.building_types:
-            building = Building(building_id, world.building_types[type_id], x, y)
+            building = Building(building_id, world.building_types[type_id], x, y,
+                                int(w.get("turned", {}).get(building_id, 0)) % 4)
             world.buildings[building_id] = building
             for cell in building.cells:
                 world.set_occupant(*cell, building_id)

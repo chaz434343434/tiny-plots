@@ -105,4 +105,7 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
 - 1.3.0: ui/movable.py, every UI piece can be dragged (settings.layout, shares of the free room).
   New pieces must be listed in GameUi._pieces. App.press asks ui.grab first; the click of a
   button that was not dragged comes with ui.drop. GameUi.click still clicks at once.
+  Building.turns = clockwise quarter turns. Use Building.size and Building.spot, not type.size,
+  for anything that stands on the map; StackSprite.turned gives the picture. Saved in
+  world["turned"], apart from the building list, so older versions can still open the farm.
 - All phases of PLAN.md are done. Left: its stretch goals, itch.io upload, key remapping.

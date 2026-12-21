@@ -82,11 +82,11 @@ class World:
         self.get(x, y).occupant = occupant
         self.walk_version += 1
 
-    def add_building(self, type_id: str, x: int, y: int) -> Building | None:
+    def add_building(self, type_id: str, x: int, y: int, turns: int = 0) -> Building | None:
         kind = self.building_types[type_id]
-        if not self.can_place(x, y, *kind.size):
+        if not self.can_place(x, y, *kind.turned_size(turns)):
             return None
-        building = Building(f"{type_id}_{self._next_building}", kind, x, y)
+        building = Building(f"{type_id}_{self._next_building}", kind, x, y, turns % 4)
         self._next_building += 1
         self.buildings[building.id] = building
         for cell in building.cells:
@@ -97,13 +97,15 @@ class World:
         for cell in self.buildings.pop(building_id).cells:
             self.set_occupant(*cell, None)
 
-    def move_building(self, building_id: str, x: int, y: int) -> bool:
+    def move_building(self, building_id: str, x: int, y: int, turns: int | None = None) -> bool:
+        """`turns` is how it faces afterwards, by default as before."""
         old = self.buildings[building_id]
-        if not self.can_place(x, y, *old.type.size, ignore=building_id):
+        turns = old.turns if turns is None else turns % 4
+        if not self.can_place(x, y, *old.type.turned_size(turns), ignore=building_id):
             return False
         for cell in old.cells:
             self.set_occupant(*cell, None)
-        self.buildings[building_id] = moved = replace(old, x=x, y=y)
+        self.buildings[building_id] = moved = replace(old, x=x, y=y, turns=turns)
         for cell in moved.cells:
             self.set_occupant(*cell, building_id)
         return True

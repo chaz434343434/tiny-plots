@@ -36,6 +36,9 @@ class BuildingType:
     smoke: tuple | None = None     # (x, y, height) of its chimney, in pixels from its corner
     connects: bool = False         # joins its neighbors: the stack exists as <stack>_0 to _15
 
+    def turned_size(self, turns: int) -> tuple[int, int]:
+        return self.size[::-1] if turns % 2 else self.size
+
 
 def load_buildings(path: Path = BUILDINGS_FILE) -> dict[str, BuildingType]:
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -58,14 +61,27 @@ class Building:
     type: BuildingType
     x: int                         # top-left tile
     y: int
+    turns: int = 0                 # quarter turns, clockwise
+
+    @property
+    def size(self) -> tuple[int, int]:
+        """Width and height the way it stands. The type only knows the size before turning."""
+        return self.type.turned_size(self.turns)
+
+    def spot(self, x: float, y: float) -> tuple[float, float]:
+        """Where a point of the unturned building is on the map, all in tiles."""
+        w, h = self.type.size
+        for _ in range(self.turns % 4):
+            x, y, w, h = h - y, x, h, w
+        return self.x + x, self.y + y
 
     @property
     def cells(self) -> list[tuple[int, int]]:
-        w, h = self.type.size
+        w, h = self.size
         return [(self.x + dx, self.y + dy) for dy in range(h) for dx in range(w)]
 
     def around(self, radius: int) -> list[tuple[int, int]]:
         """All tiles up to `radius` away, diagonals included, itself too."""
-        w, h = self.type.size
+        w, h = self.size
         return [(x, y) for y in range(self.y - radius, self.y + h + radius)
                 for x in range(self.x - radius, self.x + w + radius)]

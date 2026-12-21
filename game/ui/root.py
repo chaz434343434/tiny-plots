@@ -316,14 +316,19 @@ class GameUi:
         if self.popup:
             self.popup.draw(surface, self.skin, mouse)
         if mouse is not None:
-            tip = "Drag to move" if self.on_grip(mouse) else (next((t for layer in self.layers if (t := layer.tip_at(mouse))), "")
-                   if self.contains(mouse) else self.world_tip(hovered))
+            if self.on_grip(mouse):
+                tip = "Drag to move"
+            elif self.contains(mouse):
+                tip = next((t for layer in self.layers if (t := layer.tip_at(mouse))), "")
+            else:
+                tip = self.world_tip(hovered)
             if tip and not self.mover.held:
                 draw_tooltip(surface, self.skin, tip, mouse)
 
     def _draw_status(self, surface: pygame.Surface) -> None:
         """What is in hand, centered between the menu and the gold panel."""
-        image = self.skin.font.render(f"{self.tools.status}\nRight-click to stop", CREAM)
+        keys = "R: rotate   Right-click: stop" if self.tools.ghost else "Right-click to stop"
+        image = self.skin.font.render(f"{self.tools.status}\n{keys}", CREAM)
         middle = (MARGIN + MENU_WIDTH + self.size[0] - MARGIN - WIDTH) // 2
         box = image.get_rect(midtop=(middle, MARGIN + 3)).inflate(8, 6)
         pygame.draw.rect(surface, INK, box, border_radius=2)

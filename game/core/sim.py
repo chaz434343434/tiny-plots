@@ -137,10 +137,11 @@ class Simulation:
         """Every tile makes the next one a little more expensive."""
         self.land_price = round(self.land_base * self.land_growth ** self.world.owned_count)
 
-    def why_not_build(self, type_id: str, x: int, y: int, moving: str | None = None) -> str:
+    def why_not_build(self, type_id: str, x: int, y: int, moving: str | None = None,
+                      turns: int = 0) -> str:
         """`moving` is the id of an existing building being moved, which is free."""
         kind = self.world.building_types[type_id]
-        w, h = kind.size
+        w, h = kind.turned_size(turns)
         if not self.world.can_place(x, y, w, h, ignore=moving):
             return "Does not fit here"
         for fella in self.fellas:
@@ -149,21 +150,47 @@ class Simulation:
                 return f"{fella.name} is in the way"
         return "" if moving else self._why_not_pay(kind.cost)
 
-    def build(self, type_id: str, x: int, y: int) -> bool:
-        if self.why_not_build(type_id, x, y):
+    def build(self, type_id: str, x: int, y: int, turns: int = 0) -> bool:
+        if self.why_not_build(type_id, x, y, turns=turns):
             return False
         self.economy.spend(self.world.building_types[type_id].cost)
-        self.world.add_building(type_id, x, y)
+        self.world.add_building(type_id, x, y, turns)
         self.events.append(("build", x, y))
         if self.world.building_types[type_id].decoration:
             self.progress.add("decorations_placed")
         self._sync_production()
         return True
 
-    def move_building(self, building_id: str, x: int, y: int) -> bool:
+    def move_building(self, building_id: str, x: int, y: int, turns: int | None = None) -> bool:
+        """`turns` is how it faces afterwards, by default as before."""
         building = self.world.buildings[building_id]
-        return (not self.why_not_build(building.type.id, x, y, moving=building_id)
-                and self.world.move_building(building_id, x, y))
+        turns = building.turns if turns is None else turns
+        if self.why_not_build(building.type.id, x, y, moving=building_id, turns=turns):
+            return False
+        for fella in self.fellas:
+            if fella.seat and fella.seat[0] == building_id:
+                fella.stop_leisure()
+        return self.world.move_building(building_id, x, y, turns)
+
+    def _way_to_turn(self, building_id: str) -> tuple[int, int, int] | None:
+        """(x, y, turns) after turning on the spot. A long building may shift to a tile next
+        to it, or turn halfway, if there is no room."""
+        old = self.world.buildings[building_id]
+        (w, h), (new_w, new_h) = old.size, old.size[::-1]
+        ways = [(old.x + dx, old.y + dy, old.turns + 1)
+                for dy in sorted(range(min(0, h - new_h), max(0, h - new_h) + 1), key=abs)
+                for dx in sorted(range(min(0, w - new_w), max(0, w - new_w) + 1), key=abs)]
+        return next((way for way in ways + [(old.x, old.y, old.turns + 2)]
+                     if not self.why_not_build(old.type.id, *way[:2], moving=building_id,
+                                               turns=way[2])), None)
+
+    def why_not_turn(self, building_id: str) -> str:
+        return "" if self._way_to_turn(building_id) else "No room to rotate"
+
+    def turn_building(self, building_id: str) -> bool:
+        """Turn it clockwise where it stands. Free, like moving."""
+        way = self._way_to_turn(building_id)
+        return way is not None and self.move_building(building_id, *way)
 
     def refund(self, building_id: str) -> int:
         return int(self.world.buildings[building_id].type.cost * self.refund_share)

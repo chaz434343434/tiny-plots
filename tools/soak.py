@@ -47,7 +47,8 @@ def soak(hours: float) -> None:
             building = world.building_at(tile.x, tile.y)
             if building:
                 (sim.demolish(building.id) if rng.random() < 0.5 else
-                 sim.move_building(building.id, rng.randrange(40), rng.randrange(40)))
+                 sim.move_building(building.id, rng.randrange(40), rng.randrange(40),
+                                   rng.choice((None, 0, 1, 2, 3))))
             elif tile.planned:
                 world.clear_plot(tile.x, tile.y)
             elif rng.random() < 0.5:

@@ -132,7 +132,7 @@ class WorldView:
 
     def _queue_goods(self, renderer: Renderer, building: Building) -> None:
         """Finished goods waiting to be collected stand in front of the building."""
-        w, h = building.type.size
+        w, h = building.size
         goods = [item_id for item_id, n in self.production[building.id].output.items()
                  for _ in range(n)]
         for i, item_id in enumerate(goods[:3 * w]):
@@ -171,20 +171,20 @@ class WorldView:
 
     def crate_look(self, building: Building) -> StackSprite:
         """The crate with what is in storage right now."""
-        empty = self.buildings[building.type.id]
+        empty, turns = self.buildings[building.type.id], building.turns
         goods = contents(self.storage.items()) if self.storage else ()
         if not goods:
-            return empty
+            return empty.turned(turns)
         key = building.type.id, goods
         if key not in self._crates:
             if len(self._crates) > 100:
                 self._crates.clear()
             self._crates[key] = filled(empty, [self.item_sprites[i] for i in goods])
-        return self._crates[key]
+        return self._crates[key].turned(turns)
 
     def _stack_of(self, building: Building) -> StackSprite:
         if not building.type.connects:
-            return self.buildings[building.type.id]
+            return self.buildings[building.type.id].turned(building.turns)
         if self._joints_version != self.world.walk_version:
             self._joints.clear()
             self._joints_version = self.world.walk_version
@@ -195,21 +195,23 @@ class WorldView:
                 other = self.world.building_at(building.x + dx, building.y + dy)
                 mask |= (other is not None and other.type.id == building.type.id) << bit
             self._joints[building.id] = self.joined[building.type.id][mask]
+            if not mask:                       # alone, so the player says where it points
+                self._joints[building.id] = self._joints[building.id].turned(building.turns)
         return self._joints[building.id]
 
     def lamps(self, camera: Camera) -> list[tuple[int, int, int]]:
         """Every lantern as (screen x, screen y, radius in unzoomed pixels)."""
         if self._lamps_version != self.world.walk_version:
             self._lamps_version = self.world.walk_version
-            self._lamps = [((b.x + b.type.size[0] / 2) * TILE, (b.y + 0.5) * TILE,
+            self._lamps = [((b.x + b.size[0] / 2) * TILE, (b.y + b.size[1] / 2) * TILE,
                             round(b.type.glow * TILE))
                            for b in self.world.buildings.values() if b.type.glow]
         return [(*camera.world_to_screen(x, y), radius) for x, y, radius in self._lamps]
 
     def queue(self, renderer: Renderer, hovered: Tile | None = None, ok: bool | None = None,
-              ghost: str | None = None) -> None:
+              ghost: str | None = None, turns: int = 0) -> None:
         """`ok` picks the marker color (by default: owned or not). `ghost` is a building
-        type to preview at the hovered tile."""
+        type to preview at the hovered tile, after `turns` quarter turns."""
         world, half = self.world, TILE // 2
         self.scene.show(renderer)
         for building_id in self.production:
@@ -223,11 +225,11 @@ class WorldView:
                              ty * TILE + half + 4 + dy + lift, lift=lift, near=lift)
         if hovered is not None:
             ok = hovered.owned if ok is None else ok
-            w, h = world.building_types[ghost].size if ghost else (1, 1)
+            w, h = world.building_types[ghost].turned_size(turns) if ghost else (1, 1)
             for dy in range(h):
                 for dx in range(w):
                     renderer.add(self.cursors[ok], (hovered.x + dx) * TILE + half,
                                  (hovered.y + dy) * TILE + half, layer=MARKS)
             if ghost:
-                renderer.add(self.ghosts[ghost, ok], (hovered.x + w / 2) * TILE,
+                renderer.add(self.ghosts[ghost, ok].turned(turns), (hovered.x + w / 2) * TILE,
                              (hovered.y + h / 2) * TILE, near=0.05)

@@ -36,8 +36,11 @@ class FellaView:
         """Where the feet go: world x and y, and how high. The sideways shift keeps
         fellas on the same tile apart."""
         if fella.leisure == "sit" and fella.state is FellaState.RELAX:
-            _, number, (bx, by) = fella.seat
-            return bx * TILE + 8 + number * 16, by * TILE + 9, SEAT_HEIGHT
+            bench, number, _ = fella.seat
+            bench = self.sim.world.buildings.get(bench)
+            if bench:
+                x, y = bench.spot(number + 0.5, 9 / TILE)
+                return x * TILE, y * TILE, SEAT_HEIGHT
         dx, dy = camera.from_view((fella.id % 3 - 1) * 3, STAND)
         return (x + 0.5) * TILE + dx, (y + 0.5) * TILE + dy, 0
 

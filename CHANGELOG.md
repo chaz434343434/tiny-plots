@@ -2,6 +2,8 @@
 
 ## 1.3.0
 
+- Rotate buildings and decorations: press R while placing or moving one, or point at one that
+  stands already. The Build menu has a Rotate button too
 - Drag the gold panel, every button and every menu wherever you like; small dots show what
   can be dragged, and the game remembers the places
 - Settings: "Put buttons back"

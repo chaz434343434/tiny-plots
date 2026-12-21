@@ -50,7 +50,7 @@ class Critters:
         numbers = {"bees": BEES, "moths": MOTHS, "fireflies": FIREFLIES, "butterflies": 1}
         for building in world.buildings.values():
             kind = building.type
-            x, y = (building.x + kind.size[0] / 2) * TILE, (building.y + 0.5) * TILE
+            x, y = (building.x + building.size[0] / 2) * TILE, (building.y + building.size[1] / 2) * TILE
             seed = building.x * 31 + building.y * 17
             for visitor in ([kind.visitors] if kind.visitors else []) + ["moths"] * (kind.glow > 0):
                 homes[visitor] += [(x, y, seed + 7 * i) for i in range(numbers[visitor])]

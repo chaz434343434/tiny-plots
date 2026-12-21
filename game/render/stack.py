@@ -44,6 +44,7 @@ class StackSprite:
         self._cache: dict[tuple, tuple[pygame.Surface, int, int]] = {}
         self._layers: tuple[float, list] = (-1, [])    # turned slices of the latest angle
         self._shadows: dict[tuple[float, float], StackSprite] = {}
+        self._turned: dict[int, StackSprite] = {}
 
     @classmethod
     def load(cls, name: str, stacks_dir: Path = STACKS_DIR) -> "StackSprite":
@@ -64,6 +65,22 @@ class StackSprite:
         copy = StackSprite(slices, self.layer_height, self.pivot, self.ripple)
         copy.bleed = self.bleed
         return copy
+
+    def turned(self, turns: int) -> "StackSprite":
+        """This stack after some clockwise quarter turns. No detail is lost by that."""
+        turns %= 4
+        if not turns:
+            return self
+        if turns not in self._turned:
+            w, h = self.slices[0].get_size()
+            x, y = self.pivot
+            for _ in range(turns):
+                x, y, w, h = h - y, x, h, w
+            copy = StackSprite([pygame.transform.rotate(piece, -90 * turns)
+                                for piece in self.slices], self.layer_height, (x, y), self.ripple)
+            copy.bleed = self.bleed
+            self._turned[turns] = copy
+        return self._turned[turns]
 
     def shadow(self, shear: tuple[float, float]) -> "StackSprite":
         """What this stack casts on the ground: every slice, moved by `shear` per pixel up."""

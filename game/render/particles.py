@@ -81,7 +81,8 @@ class Particles:
                           13, 6, 2, -4, 0.0, 4, LEAF[rng.randint(1, 3)], flutter=True)
             if kind.smoke and rng.random() < 2 * seconds:
                 x, y, z = kind.smoke
-                self._add(building.x * TILE + x, building.y * TILE + y, z, 3, 0, 9, 0.0,
+                x, y = building.spot(x / TILE, y / TILE)
+                self._add(x * TILE, y * TILE, z, 3, 0, 9, 0.0,
                           rng.uniform(1.4, 2.6), rng.choice((CREAM, SKIN[2])), flutter=True)
             if kind.aura and rng.random() < 16 * seconds:
                 turn = rng.uniform(0, math.tau)

@@ -133,7 +133,7 @@ class Scene:
 
         self.standing = []
         for building in world.buildings.values():
-            w, h = building.type.size
+            w, h = building.size
             x, y = (building.x + w / 2) * TILE, (building.y + h / 2) * TILE
             vx, vy = camera.to_view(x, y)
             sx, sy = self._place(vx, vy)

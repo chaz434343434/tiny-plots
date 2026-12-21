@@ -21,6 +21,7 @@ PLAY
   W A S D           move the view (or drag with the middle mouse button), if it does not all fit
   Mouse wheel       zoom
   Q E               turn the view
+  R                 rotate a building, in your hand or under the mouse
   1 to 6            menus
   F11               full screen
 
