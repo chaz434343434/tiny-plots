@@ -23,6 +23,7 @@ class Actions:
     to_title: Callable[[], object] = nothing
     quit: Callable[[], object] = nothing
     report_bug: Callable[[], object] = nothing
+    restart: Callable[[], object] = nothing            # into the version that was downloaded
 
 
 def every(seconds: int) -> str:
@@ -97,7 +98,7 @@ class NewFarmQuestion(Panel):
 class SettingsPanel(Panel):
     def __init__(self, settings: Settings, on_close, restart_tutorial=nothing):
         width = 220
-        super().__init__((0, 0), (width, 254), "Settings", on_close)
+        super().__init__((0, 0), (width, 249), "Settings", on_close)
         self.settings, self.restart_tutorial, self.restarted = settings, restart_tutorial, False
         inner = width - 2 * self.PAD
         rows, y = [], 23
@@ -114,7 +115,8 @@ class SettingsPanel(Panel):
                 ("Stay above other windows", "on_top", "For the farm on the desktop"),
                 ("Full screen", "fullscreen", "Key: F11"),
                 ("Reduced motion", "reduced_motion", "No swaying plants, ripples\nor flying particles"),
-                ("Tutorial hints", "hints", "The cards for new farmers")):
+                ("Tutorial hints", "hints", "The cards for new farmers"),
+                ("Update by itself", "auto_update", "Gets new versions from GitHub.\nThey start with the next launch")):
             rows.append(Checkbox((self.PAD, y), text, lambda n=name: getattr(settings, n),
                                  lambda n=name: setattr(settings, n, not getattr(settings, n)),
                                  inner, tip))
@@ -129,11 +131,11 @@ class SettingsPanel(Panel):
                         self._reset_layout, lambda: bool(settings.layout),
                         tip="Buttons and menus go back to\nwhere they were at first")]
         y += 19
-        rows.append(Button((self.PAD, y), (inner, 16),
-                           lambda: f"Size on the desktop: {settings.desktop_size}",
-                           lambda: self._next("desktop_size", DESKTOP_SIZES)))
-        y += 19
-        rows += [Button((self.PAD, y), (inner, 16), lambda: f"Menu size: {settings.menu_size}",
+        rows += [Button((self.PAD, y), (half, 16), lambda: f"Farm: {settings.desktop_size}",
+                        lambda: self._next("desktop_size", DESKTOP_SIZES),
+                        tip="Size of the farm on the desktop"),
+                 Button((width - self.PAD - half, y), (half, 16),
+                        lambda: f"Menus: {settings.menu_size}",
                         lambda: self._next("menu_size", MENU_SIZES),
                         tip="Smaller menus leave more room\non big screens"),
                  Button((self.PAD, y + 19), (inner, 16),

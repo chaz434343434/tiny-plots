@@ -24,6 +24,7 @@ class Settings:
     hints: bool = True
     desktop: bool = True                   # no window, just the farm (see game/desktop.py)
     on_top: bool = True
+    auto_update: bool = True               # look for new versions, see game/updates.py
     desktop_size: str = "Medium"
     desktop_spot: list | None = None       # middle of the farm on the desktop
     layout: dict = field(default_factory=dict)     # where menus were dragged to, see ui/movable.py

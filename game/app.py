@@ -37,6 +37,8 @@ from game.ui.game_menu import SaveInfo
 from game.ui.root import MENU_WIDTH, MENUS, GameUi
 from game.ui.screens import Actions
 from game.ui.tools import Tool
+from game.updates import Updater
+from game.version import VERSION
 
 TITLE = "Tiny Plots"
 WINDOW_SIZE = (1280, 720)
@@ -90,7 +92,7 @@ class App:
     def __init__(self, max_fps: int = MAX_FPS, hidden: bool = False,
                  store: SaveStore | None = None, settings_file: SettingsFile | None = None,
                  title: bool = False, sim: Simulation | None = None,
-                 on_desktop: bool | None = None):
+                 on_desktop: bool | None = None, updater: Updater | None = None):
         """Without a store the game starts fresh (or with `sim`) and never touches the disk.
         `on_desktop` allows living on the desktop; by default where Windows can show it."""
         pygame.init()
@@ -115,6 +117,9 @@ class App:
         self.clock = FixedClock()
         self.alpha = 0.0           # how far between two ticks; stands still while paused
         self.store, self.settings_file = store, settings_file
+        self.updater = updater
+        self.told = ""             # the new version the player knows about
+        self.restart = False       # start again right after closing
         self.settings = settings_file.load() if settings_file else Settings()
         self.settings_applied = Settings()
         self.settings_written = replace(self.settings)
@@ -151,8 +156,9 @@ class App:
         self.save_in = self.settings.autosave
         self.hints = Hints(sim, extra.get("hint"), extra.get("hint_base"))
         self.ui = GameUi(sim, items, self.saving, self.settings,
-                         Actions(self.play, self.new_farm, self.to_title, self.quit, self.report_bug),
-                         self.hints, self.audio.play)
+                         Actions(self.play, self.new_farm, self.to_title, self.quit, self.report_bug,
+                                 self.restart_updated),
+                         self.hints, self.audio.play, self.updater)
         # A little off center, so neither an open menu nor a hint covers the first farm.
         self.camera = Camera(self.view.bounds[0] / 2 - 18, self.view.bounds[1] / 2 + 12, zoom=2)
         self.restore_view(extra.get("view"))
@@ -301,6 +307,19 @@ class App:
 
     def quit(self) -> None:
         self.running = False
+
+    def restart_updated(self) -> None:
+        self.restart, self.running = True, False
+
+    def check_updates(self) -> None:
+        updater = self.updater
+        updater.poll(self.settings.auto_update)
+        if updater.just_updated:
+            updater.just_updated = False
+            self.ui.hud.say(f"Updated to Tiny Plots {VERSION}", 8)
+        if updater.found != self.told:
+            self.told = updater.found
+            self.ui.hud.say(f"Version {self.told} starts next time", 10)
 
     def report_bug(self) -> None:
         """Write the report and open it for the player to fill in."""
@@ -613,6 +632,8 @@ class App:
                 self.particles.update(elapsed)
             self.view.update(elapsed)
             self.ui.update(elapsed)
+            if self.updater:
+                self.check_updates()
             if not pygame.mouse.get_pressed()[0]:              # not at every step of a slider
                 self.write_settings()
             share = day_share(self.sim.ticks / TICK_RATE)

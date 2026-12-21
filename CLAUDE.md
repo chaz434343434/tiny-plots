@@ -108,4 +108,9 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   Building.turns = clockwise quarter turns. Use Building.size and Building.spot, not type.size,
   for anything that stands on the map; StackSprite.turned gives the picture. Saved in
   world["turned"], apart from the building list, so older versions can still open the farm.
+- 1.4.0: on GitHub (public): chaz434343434/tiny-plots. game/updates.py lets the packaged game replace
+  itself with the newest release. To give everyone a new version: raise game/version.py, add to
+  CHANGELOG.md, commit, run `tools/publish.py` (tests, build, release). Every copy updates to it,
+  so never publish anything untested. Release files must keep their names: TinyPlots.exe and
+  latest.json. The swap happens after the game closed; `--update` does it before starting.
 - All phases of PLAN.md are done. Left: its stretch goals, itch.io upload, key remapping.

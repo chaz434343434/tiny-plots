@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- The game updates itself: it finds new versions, downloads them while you play and starts them
+  the next time. "Restart to update" in the Game menu does it right away
+- Settings: "Update by itself" can be switched off
+
 ## 1.3.0
 
 - Rotate buildings and decorations: press R while placing or moving one, or point at one that

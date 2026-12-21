@@ -40,11 +40,12 @@ class GameUi:
     def __init__(self, sim: Simulation, item_sprites: dict[str, StackSprite],
                  saving: SaveInfo | None = None, settings: Settings | None = None,
                  actions: Actions | None = None, hints: Hints | None = None,
-                 sound: Callable[[str], object] = lambda name: None):
+                 sound: Callable[[str], object] = lambda name: None, updater=None):
         self.sim, self.skin, self.sound = sim, Skin(), sound
         self.art = UiArt(sim, item_sprites)
         self.saving, self.settings = saving or SaveInfo(), settings or Settings()
         self.mover = Mover(self.settings)
+        self.updater = updater
         self.actions = actions or Actions()
         self.popups: list[Panel] = []          # the last one covers everything until closed
         self.hud = Hud(sim, self.art, sound)
@@ -74,7 +75,8 @@ class GameUi:
             "Goals": GoalsMenu(spot, size, sim, self.close),
             "Game": GameMenu(spot, size, self.saving, self.skin.font, self.settings,
                              self.show_guide, self.show_settings,
-                             self.actions.report_bug, self.show_pause, self.close),
+                             self.actions.report_bug, self.show_pause, self.close,
+                             self.updater, self.actions.restart),
             "Make": MakeMenu(spot, size, sim, art, self.close)}    # no toolbar button
         if old:
             self.menus["Fellas"].select(old["Fellas"].selected)

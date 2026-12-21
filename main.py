@@ -13,6 +13,7 @@ from game.core.save import SaveStore, default_folder
 from game.report import write_crash
 from game.settings import SettingsFile
 from game.stress import stress_farm
+from game.updates import Updater, packaged_updater
 from game.version import VERSION
 
 
@@ -29,10 +30,21 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
                         help="a huge farm (50 fellas, 1000 plots) with speed info; not saved")
     parser.add_argument("--report", type=Path, metavar="FILE",
                         help="with --smoke: also write the stats here, for checking a build")
+    parser.add_argument("--update", action="store_true",
+                        help="first get the newest version, if there is one")
     return parser.parse_args(argv)
 
 
-def run(args: argparse.Namespace) -> None:
+def finish(updater: Updater | None, restart: bool, arguments: list[str]) -> bool:
+    """Put a downloaded version in place, now that the game is closed."""
+    installed = updater is not None and updater.install()
+    if restart and updater:
+        updater.launch([a for a in arguments if a != "--update"])
+    return installed
+
+
+def run(args: argparse.Namespace, updater: Updater | None = None) -> bool:
+    """Returns whether to start again, for an update."""
     hidden = args.smoke is not None
     max_fps = 0 if args.uncapped else MAX_FPS
     if args.stress:
@@ -42,7 +54,8 @@ def run(args: argparse.Namespace) -> None:
     else:
         folder = args.save_dir or (None if hidden else default_folder())
         app = App(max_fps=max_fps, hidden=hidden, store=SaveStore(folder) if folder else None,
-                  settings_file=SettingsFile(folder) if folder else None, title=not hidden)
+                  settings_file=SettingsFile(folder) if folder else None, title=not hidden,
+                  updater=None if hidden else updater)
     try:
         app.run(args.smoke)
         stats = {"version": VERSION, "packaged": FROZEN, "frames": app.frames,
@@ -59,12 +72,18 @@ def run(args: argparse.Namespace) -> None:
               f"draw {stats['draw_ms']} ms, {stats['fellas']} fellas, {stats['plots']} plots")
     if args.report:
         args.report.write_text(json.dumps(stats, indent=2), encoding="utf-8")
+    return app.restart
 
 
 def main(argv: list[str] | None = None) -> None:
-    args = parse(argv)
+    args, arguments = parse(argv), sys.argv[1:] if argv is None else argv
+    updater = packaged_updater()
+    if args.update and updater:
+        updater.check()
+        if updater.wait(300) and finish(updater, True, arguments):
+            return
     try:
-        run(args)
+        restart = run(args, updater)
     except Exception as error:                 # a windowed program has no console to show this
         traceback.print_exc()
         folder = args.save_dir or (default_folder() if args.smoke is None else None)
@@ -74,10 +93,17 @@ def main(argv: list[str] | None = None) -> None:
                 place = f"Details are in:\n{write_crash(folder, error)}"
             except OSError:
                 pass
+        # A version that cannot even start must still be able to get its repair.
+        mend = updater is not None and folder and SettingsFile(folder).load().auto_update
+        if mend:
+            updater.check()
         if args.smoke is None and os.environ.get("SDL_VIDEODRIVER") != "dummy":
             pygame.display.message_box("Tiny Plots has crashed", "Sorry! Your farm is safe up to "
                                        f"the last autosave.\n\n{place}", "error")
+        if mend and updater.wait(60):
+            finish(updater, False, arguments)
         sys.exit(1)
+    finish(updater, restart, arguments)
 
 
 if __name__ == "__main__":

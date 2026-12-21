@@ -10,6 +10,7 @@ from game.ui.away import duration
 from game.ui.font import PixelFont
 from game.ui.screens import every
 from game.ui.widgets import Button, Label, Panel
+from game.updates import READY
 
 
 class SaveInfo:
@@ -43,11 +44,17 @@ def wrap(text: str, width: int, font: PixelFont) -> str:
 
 class GameMenu(Panel):
     def __init__(self, offset, size, info: SaveInfo, font: PixelFont, settings: Settings,
-                 guide, options, report_bug, pause, on_close):
+                 guide, options, report_bug, pause, on_close, updater=None, restart=None):
         super().__init__(offset, size, "Game", on_close)
         inner = size[0] - 2 * self.PAD
         folder = wrap(str(info.folder), inner, font) if info.folder else "Nowhere"
+        update = ([Button((self.PAD, size[1] - 97), (inner, 15), lambda: updater.text,
+                          lambda: restart() if updater.state == READY else updater.check(),
+                          lambda: updater.can_press,
+                          tip="New versions keep your farm")]
+                  if updater else [])          # not when run from source
         self.set_children([
+            *update,
             Label((self.PAD, 24), lambda: info.status, lambda: CLAY[0] if info.problem else WOOD[1]),
             Button((self.PAD, 37), (inner, 15), "Save now", info.save,
                    lambda: info.folder is not None),
