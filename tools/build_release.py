@@ -2,7 +2,7 @@
 
 Setup once: .venv/Scripts/python -m pip install -r requirements-build.txt
 Run:        .venv/Scripts/python tools/build_release.py
-Result:     dist/TinyPlots-<version>-windows.zip
+Result:     dist/<version>/TinyPlots-<version>-windows.zip
 """
 
 import importlib.metadata
@@ -19,12 +19,13 @@ sys.path.insert(0, str(ROOT))
 
 from game.version import VERSION
 
-DIST = ROOT / "dist"
+DIST = ROOT / "dist" / VERSION          # its own folder, as an older version may be running
 EXE = DIST / "TinyPlots.exe"
 
 
 def build() -> None:
     subprocess.run([sys.executable, "-m", "PyInstaller", "TinyPlots.spec", "--noconfirm",
+                    "--distpath", str(DIST),
                     "--log-level", "WARN"], cwd=ROOT, check=True)
 
 

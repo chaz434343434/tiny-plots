@@ -72,7 +72,8 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   name_0..n.ogg. tools/gen_audio.py makes all sounds and songs (needs ffmpeg; songs.json has the
   exact loop lengths). Simulation.events are heard through Particles(listen=...).
   ui/screens.py (title, pause, settings, new farm), ui/guide.py (from the JSON, key G),
-  core/hints.py + data/hints.json (5 cards, step saved in extra["hint"]).
+  core/hints.py + data/hints.json (5 cards, step saved in extra["hint"]; Hints.restart
+  counts from extra["hint_base"]).
   GameUi.popups is a stack; a popup with pauses=True stops the ticks. Time on the title screen
   counts as away: App.away_since, caught up in App.play. New farm moves saves to old_farms/.
   Menus may be smaller than the world (ui_layout): use ui_mouse() for the UI, mouse_pos() for the
@@ -85,7 +86,7 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   World.walk_version, turn, zoom and sun). Moving things still go through Renderer.add.
   TaskBoard.scan repeats the rules of is_valid for plots: change both.
   tests/test_performance.py compares every shortcut with the slow way.
-- Phase 14 done: version 1.0.0. `tools/build_release.py` builds dist/TinyPlots.exe from
+- Phase 14 done: first release 1.0.0. `tools/build_release.py` builds dist/<version>/TinyPlots.exe from
   TinyPlots.spec, runs it with a bare PATH, and packs the zip for players (PLAYERS.txt becomes its
   README). Needs requirements-build.txt. Find files only with core/paths.resource_path.
   A release: raise game/version.py, add to CHANGELOG.md, run tools/soak.py and the build.

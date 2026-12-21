@@ -433,6 +433,44 @@ def test_hint_progress_is_saved(make_app):
     assert make_app().hints.step == 3
 
 
+def test_tutorial_can_be_restarted(ui):
+    hints, count = ui.hint_card.hints, ui.sim.progress.add
+    for hint in hints.cards:
+        count(hint.counter, 500)                           # a farm that has done it all
+    ui.sim.economy.gold = 1000
+    ui.settings.hints = False
+    ui.update(0)
+    assert hints.current is None
+    ui.show_settings()
+    press(ui, "Restart tutorial")
+    ui.close_popup()
+    ui.update(0)
+    assert ui.settings.hints and ui.hint_shown
+    seen = []
+    for hint in hints.cards[:-1]:
+        assert hints.current is hint
+        seen.append(hint.title)
+        count(hint.counter, hint.goal)
+    count("products_made", 9)                              # the mill just keeps going
+    assert hints.current is hints.cards[-1] and len(seen) == 4
+    hints.skip()
+    assert hints.current is None
+
+
+def test_restarted_tutorial_is_saved(make_app):
+    app = make_app()
+    app.sim.progress.add("plots_marked", 10)
+    app.sim.progress.add("jobs_changed", 7)
+    app.hints.restart()
+    app.sim.progress.add("plots_marked", 3)
+    assert app.hints.current.counter == "jobs_changed"
+    app.save()
+    again = make_app()
+    assert again.hints.step == 1 and again.hints.current.counter == "jobs_changed"
+    again.sim.progress.add("jobs_changed", 1)
+    assert again.hints.step == 1 and again.hints.current.counter == "sell_buttons"
+
+
 def test_farms_from_before_the_tutorial_skip_it():
     sim = Simulation()
     assert Hints(sim).step == 0

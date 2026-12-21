@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Settings has a "Restart tutorial" button
+
 ## 1.0.0
 
 First release.

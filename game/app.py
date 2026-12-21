@@ -124,7 +124,7 @@ class App:
         self.fella_view = FellaView(sim, items)
         self.saving = SaveInfo(self.store.folder if self.store else None, self.save)
         self.save_in = self.settings.autosave
-        self.hints = Hints(sim, extra.get("hint"))
+        self.hints = Hints(sim, extra.get("hint"), extra.get("hint_base"))
         self.ui = GameUi(sim, items, self.saving, self.settings,
                          Actions(self.play, self.new_farm, self.to_title, self.quit, self.report_bug),
                          self.hints, self.audio.play)
@@ -212,7 +212,8 @@ class App:
         self.save_in = self.settings.autosave
         view = [self.camera.x, self.camera.y, self.camera.zoom, self.camera.turn]
         try:
-            self.store.save(self.sim, {"view": view, "hint": self.hints.step})
+            self.store.save(self.sim, {"view": view, "hint": self.hints.step,
+                                       "hint_base": self.hints.base})
         except OSError as error:               # full or missing disk: keep playing
             self.saving.problem = str(error)
             self.ui.hud.say("Could not save the farm!", 8)

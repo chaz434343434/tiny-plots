@@ -95,10 +95,10 @@ class NewFarmQuestion(Panel):
 
 
 class SettingsPanel(Panel):
-    def __init__(self, settings: Settings, on_close):
+    def __init__(self, settings: Settings, on_close, restart_tutorial=nothing):
         width = 220
-        super().__init__((0, 0), (width, 188), "Settings", on_close)
-        self.settings = settings
+        super().__init__((0, 0), (width, 207), "Settings", on_close)
+        self.settings, self.restart_tutorial, self.restarted = settings, restart_tutorial, False
         inner = width - 2 * self.PAD
         rows, y = [], 23
         for text, name in (("Volume", "master"), ("Music", "music"), ("Sounds", "sfx")):
@@ -118,6 +118,11 @@ class SettingsPanel(Panel):
                                  inner, tip))
             y += 14
         y += 5
+        rows.append(Button((self.PAD, y), (inner, 16),
+                           lambda: "Tutorial restarted" if self.restarted else "Restart tutorial",
+                           self._restart, lambda: not self.restarted,
+                           tip="Shows all cards again.\nYour farm stays as it is"))
+        y += 19
         rows += [Button((self.PAD, y), (inner, 16), lambda: f"Menu size: {settings.menu_size}",
                         lambda: self._next("menu_size", MENU_SIZES),
                         tip="Smaller menus leave more room\non big screens"),
@@ -126,6 +131,10 @@ class SettingsPanel(Panel):
                         lambda: self._next("autosave", AUTOSAVE_CHOICES)),
                  Button((self.PAD, y + 42), (inner, 16), "Done", on_close)]
         self.set_children(rows)
+
+    def _restart(self) -> None:
+        self.restart_tutorial()
+        self.settings.hints = self.restarted = True
 
     def _next(self, name: str, choices: tuple) -> None:
         now = choices.index(getattr(self.settings, name))

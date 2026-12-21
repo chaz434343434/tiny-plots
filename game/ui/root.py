@@ -22,7 +22,7 @@ from game.ui.guide import GuidePanel
 from game.ui.hint_card import HintCard
 from game.ui.hud import MARGIN, Hud
 from game.ui.make_menu import MakeMenu
-from game.ui.screens import Actions, NewFarmQuestion, PauseMenu, SettingsPanel, TitleScreen
+from game.ui.screens import Actions, NewFarmQuestion, PauseMenu, SettingsPanel, TitleScreen, nothing
 from game.ui.seed_menu import SeedMenu
 from game.ui.shop import Shop
 from game.ui.tools import WorldTools
@@ -160,7 +160,8 @@ class GameUi:
         self.show(PauseMenu(self.actions, self.close_popup, self.show_settings, self.show_guide))
 
     def show_settings(self) -> None:
-        self.show(SettingsPanel(self.settings, self.close_popup))
+        self.show(SettingsPanel(self.settings, self.close_popup,
+                                self.hint_card.hints.restart if self.hint_card else nothing))
 
     def show_guide(self) -> None:
         self.show(GuidePanel(self.sim, self.art, self.close_popup))
