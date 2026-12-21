@@ -135,7 +135,8 @@ def test_big_farm_fills_the_window_wherever_you_look(make):
         run(app)
         image = farm_alone(app)
         empty = pygame.mask.from_threshold(image, CLEAR, (1, 1, 1, 255)).count()
-        assert empty < 480 * 270 * 0.12        # only the strip of sky and earth at an edge
+        sky = 480 * desktop.HEADROOM * app.camera.zoom          # kept free for bubbles
+        assert empty < 480 * 270 * 0.12 + sky  # only the strip of sky and earth at an edge
 
 
 def test_land_for_sale_shows_up_while_buying(make):
@@ -247,7 +248,7 @@ def test_odd_spots_are_ignored(spot):
 
 def test_back_to_a_window_and_again(make):
     app = make()
-    assert app.overlay and app.window.size == (960, 540)
+    assert app.overlay and app.box[1].size == (960, 540) and app.window.size == MAIN.size
     app.settings.desktop = False
     run(app, 2)
     assert not app.overlay and not app.view.island and app.ui.dims and app.window.size == (1280, 720)
@@ -255,7 +256,7 @@ def test_back_to_a_window_and_again(make):
     assert app.internal.get_at((0, 0))[:3] != CLEAR
     app.settings.desktop, app.settings.desktop_size = True, "Large"
     run(app, 2)
-    assert app.overlay and app.window.size == (1440, 810)
+    assert app.overlay and app.box[1].size == (1440, 810) and app.window.size == MAIN.size
 
 
 def test_pause_menu_does_not_darken_the_desktop(make):

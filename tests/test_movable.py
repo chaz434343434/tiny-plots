@@ -237,7 +237,7 @@ def test_put_buttons_back(ui):
     assert now == usual and not button.enabled()
 
 
-@pytest.mark.parametrize("layout", [None, 3, [], {"gold": 4}, {"gold": [0.5]}, {"gold": [2, 0]},
+@pytest.mark.parametrize("layout", [None, 3, [], {"gold": 4}, {"gold": [0.5]}, {"gold": [99, 0]},
                                     {"gold": ["a", 0]}, {"gold": [float("nan"), 0]}])
 def test_odd_layouts_are_ignored(layout):
     assert Settings(layout=layout).layout == {}
@@ -268,4 +268,38 @@ def test_with_the_real_mouse_events(tmp_path, monkeypatch, on_desktop):
     again = App(hidden=True, store=SaveStore(tmp_path), settings_file=SettingsFile(tmp_path))
     again.ui.update(0)
     assert abs(again.ui.hud.sell_button.rect.centerx - 250) <= 1
+    again.close()
+
+
+def test_on_the_desktop_things_go_anywhere_on_the_screen(tmp_path, monkeypatch):
+    """Far from the farm, and they come along when the farm is moved."""
+    monkeypatch.setattr("game.desktop.work_areas", lambda: [pygame.Rect(0, 0, 1920, 1032)])
+    monkeypatch.setattr("game.desktop.cursor", lambda: (0, 0))
+    app = App(hidden=True, on_desktop=True, store=SaveStore(tmp_path),
+              settings_file=SettingsFile(tmp_path))
+    app.running = True
+    app.run(0.05)
+    home, size = app.ui.home, app.ui.size
+    assert size[0] > home.width and size[1] > home.height      # the whole screen
+    drag(app.ui, app.ui.hud.panel, (2, 2))                     # top left of the screen
+    drag(app.ui, app.ui.toolbar.children[0], (size[0] - 50, 40))
+    assert not home.colliderect(app.ui.hud.panel.rect)
+    app.settings.desktop_spot = [700, 500]                     # the farm is carried
+    app.running = True
+    app.run(0.05)
+    moved = app.ui.home.x - home.x, app.ui.home.y - home.y
+    assert moved != (0, 0)
+    button = app.ui.toolbar.children[0].rect
+    want = size[0] - 50 + moved[0], 40 + moved[1]
+    assert button.topleft == tuple(max(0, min(w, s - n)) for w, s, n  # but never off the screen
+                                   in zip(want, size, button.size))
+    places = {n: p.rect.topleft for n, p in pieces(app.ui).items()}
+    app.running = True
+    app.run(0.05)
+    app.close()
+    again = App(hidden=True, on_desktop=True, store=SaveStore(tmp_path),
+                settings_file=SettingsFile(tmp_path))
+    again.running = True
+    again.run(0.05)
+    assert {n: p.rect.topleft for n, p in pieces(again.ui).items()} == places
     again.close()

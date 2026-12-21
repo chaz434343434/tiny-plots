@@ -2,6 +2,8 @@
 
 ## 1.5.2
 
+- On the desktop, buttons and menus can be dragged anywhere on the screen, far from the farm.
+  They come along when the farm is carried. The tutorial card waits above the farm
 - On the desktop, a fella's bubble over a full load no longer gets cut off at the top edge
 - Title screen and pause menu: an optional note about the CC Game Launcher, which keeps all CC
   games in one place. It only shows while the launcher is not installed, and "Not now" hides it

@@ -58,6 +58,7 @@ class Hud(Loose):
                  sound: Callable[[str], object] = lambda name: None):
         super().__init__((0, 0), INTERNAL_SIZE, [])
         self.size = INTERNAL_SIZE
+        self.floor = INTERNAL_SIZE[1]          # bottom of the whole screen of menus
         self.sim, self.art, self.sound = sim, art, sound
         economy = sim.economy
         self.seen_earned = economy.earned
@@ -167,7 +168,7 @@ class Hud(Loose):
         super().draw(surface, skin, mouse)
         panel, step = self.panel.rect, 14
         y = panel.bottom + 3
-        if y + 4 * step > self.size[1]:                    # no room below: stack them upward
+        if y + 4 * step > self.floor:                    # no room below: stack them upward
             y, step = panel.top - 15, -14
         for text, left in reversed(self.toasts):
             image = skin.font.render(text, STRAW[2] if text.startswith("+") else CREAM)

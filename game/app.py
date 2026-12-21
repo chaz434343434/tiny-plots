@@ -103,6 +103,8 @@ class App:
         self.can_overlay = (desktop.AVAILABLE and not hidden if on_desktop is None else on_desktop)
         self.overlay = False       # living on the desktop right now
         self.offset = (0, 0)       # of the farm from the middle of the window, in game pixels
+        # On the desktop the window covers a whole screen, the farm is drawn in this box.
+        self.box: tuple[int, pygame.Rect] | None = None
         self.awake = 3 * AWAKE_SECONDS
         self.whole = True          # zoomed out as far as it goes; stays so when the farm grows
         self.framed: tuple = ()    # which land is framed
@@ -195,8 +197,11 @@ class App:
 
     def place_window(self) -> None:
         settings = self.settings
-        rect, self.offset = desktop.window_rect(
-            settings.desktop_spot, DESKTOP_SIZES.index(settings.desktop_size), desktop.work_areas())
+        areas = desktop.work_areas()
+        box, self.offset = desktop.window_rect(
+            settings.desktop_spot, DESKTOP_SIZES.index(settings.desktop_size), areas)
+        rect = desktop.area_of(box, areas)     # menus may go anywhere on this screen
+        self.box = box.width // INTERNAL_SIZE[0], box.move(-rect.x, -rect.y)
         if self.window.size != rect.size:
             self.window.size = rect.size
         if not self.hidden:
@@ -206,19 +211,51 @@ class App:
                 self.window.always_on_top = settings.on_top
         self.place_in = 2.0
 
+    # Where the farm and the menus are in the window
+
+    def world_frame(self) -> tuple[int, pygame.Rect]:
+        """Scale of the farm picture and where it goes in the window."""
+        if self.overlay and self.box:
+            return self.box
+        return fit(self.window.size)
+
+    def ui_frame(self) -> tuple[int, tuple[int, int], tuple[int, int], pygame.Rect]:
+        """Scale of the menus, their top left in the window, their size and the farm's part."""
+        if not (self.overlay and self.box):
+            scale, size = ui_layout(self.window.size, self.smaller)
+            return scale, fit(self.window.size)[1].topleft, size, pygame.Rect((0, 0), size)
+        big, box = self.box
+        scale = max(1, big - self.smaller)
+        size = self.window.size[0] // scale, self.window.size[1] // scale
+        home = pygame.Rect(round(box.x / scale), round(box.y / scale),
+                           INTERNAL_SIZE[0] * big // scale, INTERNAL_SIZE[1] * big // scale)
+        return scale, (0, 0), size, home
+
+    def ui_to_world(self, rect: pygame.Rect) -> pygame.Rect:
+        """A rect of menu pixels in game pixels of the farm picture."""
+        scale, origin, _, _ = self.ui_frame()
+        big, box = self.world_frame()
+        left = (rect.x * scale + origin[0] - box.x) / big
+        top = (rect.y * scale + origin[1] - box.y) / big
+        return pygame.Rect(int(left), int(top), round(rect.width * scale / big),
+                           round(rect.height * scale / big))
+
     def room(self) -> pygame.Rect:
         """The part of the window for the farm: beside an open menu, above toolbar and hints."""
-        room = pygame.Rect((0, 0), INTERNAL_SIZE)
+        whole = pygame.Rect((0, 0), INTERNAL_SIZE)
+        room = whole.copy()
         if self.ui.menu or self.settings.desktop_spot is None:
             room.height -= 24
-        size = ui_layout(self.window.size, self.smaller)[1]
-        across = INTERNAL_SIZE[0] / size[0]
         layout = self.settings.layout
         if self.ui.hint_shown and "hint" not in layout:    # also while resting, or it would hop
-            room.height = int(self.ui.hint_card.rect.y * across)
-        if self.ui.menu:                       # the wider side of the menu, unless it is halfway
-            menu = self.ui.menus[self.ui.menu].rect
-            left, right = int((menu.right + 4) * across), int((menu.left - 4) * across)
+            card = self.ui_to_world(self.ui.hint_card.rect)
+            if card.colliderect(whole) and card.top > 0:
+                room.height = min(room.height, card.top)
+        menu = self.ui.menus[self.ui.menu].rect if self.ui.menu else None
+        if menu and self.ui_to_world(menu).colliderect(whole):
+            # The wider side of the menu, unless it is halfway.
+            near = self.ui_to_world(menu.inflate(8, 0))
+            left, right = near.right, near.left
             if max(INTERNAL_SIZE[0] - left, right) >= 0.55 * INTERNAL_SIZE[0]:
                 if INTERNAL_SIZE[0] - left >= right:
                     room.width, room.left = INTERNAL_SIZE[0] - left, left
@@ -250,7 +287,7 @@ class App:
     def start_carry(self) -> None:
         """The farm can be picked up and put anywhere on the desktop."""
         left, right, top, bottom = desktop.extent(self.camera, self.farm)
-        scale = fit(self.window.size)[0]
+        scale = self.world_frame()[0]
         vx, vy = self.camera.to_view(self.camera.x, self.camera.y)
         zoom = self.camera.zoom                # the middle as desktop.frame sees it
         cx = round((left + right) / 2 - vx * zoom + INTERNAL_SIZE[0] / 2)
@@ -405,7 +442,7 @@ class App:
             if not self.ui.wheel(self.ui_mouse(), event.y) and not self.ui.popup:
                 self.zoom_view(event.y, self.mouse_pos())
         elif event.type == pygame.MOUSEMOTION and event.buttons[1] and not self.ui.popup:
-            scale, _ = fit(self.window.size)
+            scale, _ = self.world_frame()
             self.camera.pan(-event.rel[0] / scale, -event.rel[1] / scale)
 
     def handle_key(self, key: int) -> None:
@@ -489,7 +526,11 @@ class App:
         """Mouse position on the internal surface, or None when it is elsewhere."""
         if not pygame.mouse.get_focused():
             return None
-        return window_to_internal(pygame.mouse.get_pos(), self.window.size)
+        scale, rect = self.world_frame()
+        pos = pygame.mouse.get_pos()
+        if not rect.collidepoint(pos):
+            return None
+        return (pos[0] - rect.x) // scale, (pos[1] - rect.y) // scale
 
     @property
     def smaller(self) -> int:
@@ -500,7 +541,10 @@ class App:
         """Mouse position in menu pixels, or None when it is elsewhere."""
         if not pygame.mouse.get_focused():
             return None
-        return window_to_ui(pygame.mouse.get_pos(), self.window.size, self.smaller)
+        scale, origin, size, _ = self.ui_frame()
+        pos = pygame.mouse.get_pos()
+        x, y = (pos[0] - origin[0]) // scale, (pos[1] - origin[1]) // scale
+        return (x, y) if 0 <= x < size[0] and 0 <= y < size[1] else None
 
     def move_with_keys(self, seconds: float) -> None:
         if self.ui.popup:
@@ -559,11 +603,11 @@ class App:
 
     def draw_menus(self) -> None:
         """Right onto the world image, or onto a finer one when the menus are smaller."""
-        size = ui_layout(self.window.size, self.smaller)[1]
-        if size != self.ui.size:
-            self.ui.resize(size)
+        _, origin, size, home = self.ui_frame()
+        if size != self.ui.size or home != self.ui.home:
+            self.ui.resize(size, home)
             self.ui.update(0)
-        if size == INTERNAL_SIZE:
+        if size == INTERNAL_SIZE and home.topleft == (0, 0):
             self.menus_image, target = None, self.internal
         else:
             if self.menus_image is None or self.menus_image.get_size() != size:
@@ -574,16 +618,20 @@ class App:
 
     def show(self, target: pygame.Surface) -> None:
         """Put the finished frame on the window."""
-        present(self.internal, target, INK)
+        if self.overlay and self.box:
+            scale, box = self.box
+            target.fill(desktop.KEY)
+            pygame.transform.scale_by(self.internal, scale, target.subsurface(box))
+        else:
+            present(self.internal, target, INK)
         if self.menus_image:
-            scale, _ = ui_layout(target.get_size(), self.smaller)
-            left, top = fit(target.get_size())[1].topleft
+            scale, (left, top), _, _ = self.ui_frame()
             for part in busy_parts(self.menus_image):
                 image = pygame.transform.scale_by(self.menus_image.subsurface(part), scale)
                 target.blit(image, (left + part.x * scale, top + part.y * scale))
 
     def draw_debug(self) -> None:
-        scale, _ = fit(self.window.size)
+        scale, _ = self.world_frame()
         lines = [f"FPS {self.fps.rate:.0f}",
                  f"Ticks/s {self.tps.rate:.1f}, total {self.clock.total_ticks}",
                  f"Scale {scale}x, zoom {self.camera.zoom}x",

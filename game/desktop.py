@@ -102,6 +102,12 @@ def window_rect(spot, step: int, areas: list[pygame.Rect]) -> tuple[pygame.Rect,
     return rect, (round((spot[0] - rect.centerx) / scale), round((spot[1] - rect.centery) / scale))
 
 
+def area_of(box: pygame.Rect, areas: list[pygame.Rect]) -> pygame.Rect:
+    """The screen a farm's box is on (window_rect keeps it on one)."""
+    return next((a for a in areas if a.contains(box)), None) or max(
+        areas, key=lambda a: a.clip(box).width * a.clip(box).height)
+
+
 # Framing the farm
 
 def best_zoom(farm: pygame.Rect, room: pygame.Rect) -> int:

@@ -119,4 +119,8 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   The exe carries CCGame = "tiny-plots" in its version info for the user's CC Game Launcher.
   ui/launcher_note.py: the optional CC Game Launcher note (same rules as the launcher's kit/cc_promo.py).
   tests/conftest.py points APPDATA at a temporary folder for every test.
+- 1.5.2: on the desktop the window covers the whole work area of its screen; the farm is drawn in
+  App.box. App.world_frame / ui_frame map the window to the farm and to the menus. GameUi.home is
+  the farm's box in menu pixels: usual places are inside it, layout shares are of it and may lie
+  outside (settings.FAR). desktop.HEADROOM = room above the farm for bubbles (tests/test_headroom.py).
 - All phases of PLAN.md are done. Left: its stretch goals, itch.io upload, key remapping.

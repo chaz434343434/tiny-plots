@@ -6,6 +6,9 @@ from pathlib import Path
 
 from game.core.save import write_safely
 
+# Places are shares of the room beside the farm; on the desktop they may lie far outside it.
+FAR = 40
+
 MENU_SIZES = ("Large", "Medium", "Small")
 AUTOSAVE_CHOICES = (30, 60, 120, 300)      # seconds
 DESKTOP_SIZES = ("Large", "Medium", "Small")
@@ -34,7 +37,7 @@ class Settings:
         layout = self.layout if isinstance(self.layout, dict) else {}
         self.layout = {name: spot for name, spot in layout.items()
                        if isinstance(spot, list) and len(spot) == 2
-                       and all(type(n) in (int, float) and 0 <= n <= 1 for n in spot)}
+                       and all(type(n) in (int, float) and -FAR <= n <= FAR for n in spot)}
         for entry in fields(self):
             if entry.name == "layout":
                 continue

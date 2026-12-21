@@ -59,14 +59,18 @@ class GameUi:
         self.menu: str | None = None
         self.menus: dict[str, Panel] = {}
         self._dim: pygame.Surface | None = None
+        self.home = pygame.Rect((0, 0), INTERNAL_SIZE)
         self.resize(INTERNAL_SIZE)
 
-    def resize(self, screen: tuple[int, int]) -> None:
-        """Lay everything out for a screen of this size, in menu pixels."""
+    def resize(self, screen: tuple[int, int], home: pygame.Rect | None = None) -> None:
+        """Lay everything out for a screen of this size, in menu pixels. `home` is the part
+        with the farm, where things are until dragged elsewhere (the whole screen if None)."""
         sim, art, old = self.sim, self.art, self.menus
         self.size, self._dim = screen, None
-        self.hud.resize(screen)
-        bar_y = screen[1] - MARGIN - TOOLBAR_HEIGHT
+        self.home = home = pygame.Rect(home or ((0, 0), screen))
+        self.hud.resize(home.size)
+        self.hud.floor = screen[1]
+        bar_y = home.height - MARGIN - TOOLBAR_HEIGHT
         spot, size = (MARGIN, MARGIN), (MENU_WIDTH, bar_y - MARGIN - 3)
         self.menus = {
             "Seeds": SeedMenu(spot, size, sim, self.tools, art, lambda: self.open("Shop"),
@@ -94,8 +98,13 @@ class GameUi:
             for i, name in enumerate(MENUS)])
         self.toolbar.place(0, 0)
         for popup in self.popups:
-            popup.center(screen)
+            self._center(popup)
         self.arrange()
+
+    def _center(self, popup: Panel) -> None:
+        popup.center(self.home.size)
+        popup.offset = popup.offset[0] + self.home.x, popup.offset[1] + self.home.y
+        popup.place(0, 0)
 
     # Dragging things to another place
 
@@ -107,15 +116,18 @@ class GameUi:
         for name, menu in self.menus.items():
             yield f"menu {name}", menu, self.usual_menu
         if self.hint_card and self.hint_shown:
-            yield "hint", self.hint_card, self.hint_card.usual
+            usual, height = self.hint_card.usual, self.hint_card.rect.height
+            if self.home.top >= height + 2 * MARGIN:           # free screen above the farm
+                usual = usual[0], -height - MARGIN
+            yield "hint", self.hint_card, usual
         for popup in self.popups:
             if popup.grip:
                 yield (f"window {type(popup).__name__}", popup,
                        tuple((room - length) // 2 for room, length
-                             in zip(self.size, popup.rect.size)))
+                             in zip(self.home.size, popup.rect.size)))
 
     def arrange(self) -> None:
-        self.mover.arrange(self._pieces(), self.size)
+        self.mover.arrange(self._pieces(), self.home, self.size)
 
     def _piece_at(self, pos) -> tuple[str, Widget] | None:
         """What the mouse would drag from here."""
@@ -139,7 +151,7 @@ class GameUi:
 
     def drop(self) -> None:
         """The mouse went up: a piece stays where it is now, or gets its click after all."""
-        clicked = self.mover.drop(self.size)
+        clicked = self.mover.drop(self.home)
         if clicked is not None:
             self.click(clicked)
 
@@ -197,7 +209,7 @@ class GameUi:
 
     def show(self, popup: Panel) -> None:
         self.release()
-        popup.center(self.size)
+        self._center(popup)
         popup.grip = not popup.is_title and bool(popup.fixed)      # held by the title
         self.popups.append(popup)
         self.arrange()
@@ -318,7 +330,7 @@ class GameUi:
         crowded = not self.dims and self.tools.tool is Tool.LAND
         self.hint_shown = bool(
             self.hint_card and self.settings.hints and not crowded and self.hint_card.refresh(
-                MARGIN + MENU_WIDTH, self.size[0] - MARGIN - WIDTH, self.usual_bar[0][1] - 4))
+                MARGIN + MENU_WIDTH, self.home.width - MARGIN - WIDTH, self.usual_bar[0][1] - 4))
         self.arrange()
 
     def draw(self, surface: pygame.Surface, mouse, hovered: Tile | None) -> None:
@@ -349,8 +361,8 @@ class GameUi:
         """What is in hand, centered between the menu and the gold panel."""
         keys = "R: rotate   Right-click: stop" if self.tools.ghost else "Right-click to stop"
         image = self.skin.font.render(f"{self.tools.status}\n{keys}", CREAM)
-        middle = (MARGIN + MENU_WIDTH + self.size[0] - MARGIN - WIDTH) // 2
-        box = image.get_rect(midtop=(middle, MARGIN + 3)).inflate(8, 6)
+        middle = self.home.x + (MARGIN + MENU_WIDTH + self.home.width - MARGIN - WIDTH) // 2
+        box = image.get_rect(midtop=(middle, self.home.y + MARGIN + 3)).inflate(8, 6)
         pygame.draw.rect(surface, INK, box, border_radius=2)
         surface.blit(image, (box.x + 4, box.y + 3))
 

@@ -1,7 +1,9 @@
 """Every piece of the UI can be dragged to another place, which is kept in the settings.
 
-A place is a share of the free room, from 0 to 1 in both directions. So a piece at the right
-edge stays at the right edge when the window or the menu size changes.
+A place is a share of the free room beside the farm (`home`), from 0 to 1 in both directions.
+So a piece at the right edge stays at the right edge when the window or the menu size changes.
+On the desktop the menus cover the whole screen, and a share below 0 or above 1 is a place
+outside the farm's box: anywhere on the screen, and it goes along when the farm is moved.
 """
 
 from collections.abc import Iterator
@@ -56,17 +58,19 @@ class Mover:
         self.settings = settings
         self.held: Held | None = None
 
-    def arrange(self, pieces: Iterator[tuple[str, Widget, Pos]], size: tuple[int, int]) -> None:
-        """Put each (name, piece, usual place) where the player wants it."""
+    def arrange(self, pieces: Iterator[tuple[str, Widget, Pos]], home: pygame.Rect,
+                size: tuple[int, int]) -> None:
+        """Put each (name, piece, usual place in `home`) where the player wants it."""
         for name, piece, usual in pieces:
             piece.grip = True
             if self.held and self.held.moved and self.held.piece is piece:
                 continue
             share = self.settings.layout.get(name)
-            spot = usual if share is None else tuple(
-                max(0, min(round(part * max(0, room - steady)), room - length))
-                for part, room, steady, length in zip(share, size, steady_size(piece),
-                                                      piece.rect.size))
+            spot = tuple(
+                max(0, min(start + (place if share is None else
+                                    round(share[i] * max(0, room - steady))), whole - length))
+                for i, (place, start, room, steady, length, whole) in enumerate(zip(
+                    usual, home.topleft, home.size, steady_size(piece), piece.rect.size, size)))
             if piece.offset != spot or piece.rect.topleft != spot:
                 piece.offset = spot
                 piece.place(0, 0)
@@ -100,14 +104,14 @@ class Mover:
         held.piece.offset = rect.topleft
         held.piece.place(0, 0)
 
-    def drop(self, size: tuple[int, int]) -> Pos | None:
+    def drop(self, home: pygame.Rect) -> Pos | None:
         """Let go. Returns where to click if the piece was not dragged at all."""
         held, self.held = self.held, None
         if held is None:
             return None
         if not held.moved:
             return held.start
-        share = [round(place / max(1, room - length), 4) for place, room, length
-                 in zip(held.piece.rect.topleft, size, steady_size(held.piece))]
+        share = [round((place - start) / max(1, room - length), 4) for place, start, room, length
+                 in zip(held.piece.rect.topleft, home.topleft, home.size, steady_size(held.piece))]
         self.settings.layout = self.settings.layout | {held.name: share}
         return None
