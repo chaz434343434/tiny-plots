@@ -1,0 +1,10 @@
+{
+  "crate": {
+    "name": "Storage Crate", "size": [1, 1], "cost": 20, "stack": "bld_crate",
+    "stores": true, "sells": null, "recipes": [], "aura": null
+  },
+  "market_stall": {
+    "name": "Market Stall", "size": [2, 1], "cost": 50, "stack": "bld_market_stall",
+    "stores": false, "sells": {"items": 5, "seconds": 10}, "recipes": [], "aura": null
+  }
+}

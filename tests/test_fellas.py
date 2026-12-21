@@ -131,7 +131,7 @@ def test_one_claim_covers_the_whole_tile():
 # Fellas
 
 def lone_sim(cell=(17, 17)):
-    sim = Simulation()
+    sim = Simulation(starter_buildings=False)
     sim.fellas.clear()
     return sim, sim.add_fella("Test", cell)
 
@@ -238,9 +238,10 @@ def test_farm_runs_itself_for_ten_minutes():
     jobs = [0, 0]
     for tick in range(10 * 60 * 20):
         sim.tick()
-        held = {f.task.cell: (f.task, f.id) for f in sim.fellas if f.task}
+        held = {f.task.cell: (f.task, f.id) for f in sim.fellas
+                if f.task and not f.task.deliver}
         assert held == sim.board.claims                    # no doubles, no leaks
-        assert len(held) == sum(f.task is not None for f in sim.fellas)
+        assert len(held) == sum(f.task is not None and not f.task.deliver for f in sim.fellas)
         for f in sim.fellas:
             done = sum(f.xp.values())
             if done != jobs[f.id]:

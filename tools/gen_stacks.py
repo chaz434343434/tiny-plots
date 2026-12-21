@@ -15,14 +15,16 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from game.core.buildings import load_buildings
 from game.core.crop import load_crops
+from game.core.economy import load_items
 from game.render.palette import BLUE, CLAY, CREAM, GRASS, INK, LEAF, MEADOW, ORANGE, PLUM, RED, SKIN, SOIL, STRAW, WOOD
 
 SIZE = 16
 
 
-def new_slice() -> Image.Image:
-    return Image.new("RGBA", (SIZE, SIZE))
+def new_slice(width: int = SIZE) -> Image.Image:
+    return Image.new("RGBA", (width, SIZE))
 
 
 def disc_pixels(radius: float):
@@ -139,15 +141,21 @@ def make_cursor(color):
 class Voxels:
     """A stack built one little block at a time; slices are added as needed."""
 
-    def __init__(self, lift: int = 0):
-        self.lift = lift
-        self.slices = [new_slice() for _ in range(lift + 1)]
+    def __init__(self, lift: int = 0, width: int = SIZE):
+        self.lift, self.width = lift, width
+        self.slices = [new_slice(width) for _ in range(lift + 1)]
 
     def put(self, x: int, y: int, z: int, color) -> None:
         while len(self.slices) <= z + self.lift:
-            self.slices.append(new_slice())
-        if 0 <= x < SIZE and 0 <= y < SIZE:
+            self.slices.append(new_slice(self.width))
+        if 0 <= x < self.width and 0 <= y < SIZE:
             self.slices[z + self.lift].putpixel((x, y), color)
+
+    def block(self, x0, y0, z0, width, depth, height, color) -> None:
+        for z in range(z0, z0 + height):
+            for y in range(y0, y0 + depth):
+                for x in range(x0, x0 + width):
+                    self.put(x, y, z, color)
 
     def blob(self, cx, cy, radius, z0, height, pick) -> None:
         """A rounded lump; pick(share of height, is_rim) chooses each color."""
@@ -299,6 +307,133 @@ def make_weeds():
     return v.slices
 
 
+# Items: small, centered, resting on the ground.
+
+def item_carrot(v) -> None:
+    for i, half in enumerate((0, 1, 1, 2, 2)):
+        v.block(4 + i, 8 - half // 2, 0, 1, 1 + half, 2 + (half > 0), ORANGE)
+    for x, y, z in ((9, 8, 1), (10, 7, 2), (10, 9, 2), (11, 8, 3), (10, 8, 2), (11, 7, 2)):
+        v.put(x, y, z, LEAF[2 + z % 2])
+
+
+def item_wheat(v) -> None:
+    for x in range(5, 11):
+        for z in range(8):
+            spread = 0 if 2 <= z <= 3 else 1
+            if 5 + (1 - spread) <= x <= 10 - (1 - spread):
+                color = WOOD[1] if z == 3 else STRAW[2 if z > 5 else (x + z) % 2]
+                v.put(x, 8, z, color)
+                v.put(x, 7, z, color)
+
+
+def item_tomato(v) -> None:
+    v.blob(7.5, 7.5, 3, 0, 5, lambda level, rim: RED)
+    v.put(6, 9, 3, CLAY[2])
+    for x, y in ((7, 7), (8, 7), (6, 7), (9, 7), (7, 8), (8, 6)):
+        v.put(x, y, 5, LEAF[1])
+
+
+def item_berry(v) -> None:
+    for cx, cy, z in ((5.5, 8.5, 0), (9.5, 8.5, 0), (7.5, 7.5, 3)):
+        v.blob(cx, cy, 1.8, z, 3, lambda level, rim: PLUM[0])
+        v.put(int(cx), int(cy), z + 2, PLUM[1])
+    v.put(7, 7, 6, LEAF[2])
+    v.put(8, 7, 6, LEAF[2])
+
+
+def item_pumpkin(v) -> None:
+    v.blob(7.5, 7.5, 3.9, 0, 5, lambda level, rim: ORANGE)
+    for z in range(5):
+        for y in range(SIZE):
+            for x in (6, 9):
+                if v.slices[z].getpixel((x, y))[3]:
+                    v.put(x, y, z, CLAY[1])
+    v.block(7, 7, 5, 2, 1, 2, LEAF[0])
+
+
+def item_flour(v) -> None:
+    v.blob(7.5, 7.5, 3.4, 0, 6, lambda level, rim: CREAM if level > 0.35 else SKIN[2])
+    v.block(6, 7, 6, 4, 2, 1, STRAW[0])
+    v.block(5, 7, 7, 6, 2, 1, CREAM)
+
+
+def item_jam(v) -> None:
+    v.block(5, 6, 0, 6, 4, 5, PLUM[0])
+    v.block(6, 9, 2, 3, 1, 2, CREAM)                           # label
+    v.block(5, 6, 5, 6, 4, 2, CLAY[1])                         # lid
+
+
+ITEM_ART = {"carrot": item_carrot, "wheat": item_wheat, "tomato": item_tomato,
+            "berry": item_berry, "pumpkin": item_pumpkin, "flour": item_flour, "jam": item_jam}
+
+
+def item_plain(v) -> None:
+    v.block(5, 6, 0, 6, 4, 5, WOOD[2])
+
+
+def make_item(item_id: str):
+    v = Voxels()
+    ITEM_ART.get(item_id, item_plain)(v)                       # new items start as a parcel
+    return v.slices
+
+
+# Buildings: a slice is as big as the footprint, 16 px per tile.
+
+def bld_crate(v) -> None:
+    v.block(1, 2, 0, 14, 12, 1, WOOD[0])
+    for z in range(1, 9):
+        color = WOOD[0] if z in (3, 6) else WOOD[2] if z == 8 else WOOD[1]
+        for x in range(1, 15):
+            v.put(x, 2, z, color)
+            v.put(x, 13, z, color)
+        for y in range(2, 14):
+            v.put(1, y, z, color)
+            v.put(14, y, z, color)
+    for x in (1, 2, 13, 14):                                   # corner posts
+        v.block(x, 13, 0, 1, 1, 10, WOOD[2])
+        v.block(x, 2, 0, 1, 1, 10, WOOD[2])
+    v.block(2, 3, 5, 12, 10, 1, STRAW[0])                      # straw lining
+    rng = random.Random("crate")
+    for _ in range(22):
+        v.put(rng.randint(2, 13), rng.randint(3, 12), 5, STRAW[rng.randint(1, 2)])
+
+
+def bld_market_stall(v) -> None:
+    v.block(2, 4, 0, 28, 9, 6, WOOD[1])                        # counter
+    v.block(2, 12, 2, 28, 1, 1, WOOD[0])
+    v.block(1, 3, 6, 30, 11, 1, WOOD[2])                       # table top
+    rng = random.Random("stall")
+    for x, color in ((4, ORANGE), (10, RED), (16, STRAW[1]), (22, PLUM[0])):
+        v.block(x, 8, 7, 5, 4, 1, WOOD[0])
+        for _ in range(9):
+            v.put(x + rng.randint(0, 4), 8 + rng.randint(0, 3), 8, color)
+        v.block(x, 11, 8, 5, 1, 1, color)
+    for x in (2, 29):                                          # posts
+        v.block(x, 2, 0, 1, 1, 17, WOOD[0])
+        v.block(x, 13, 0, 1, 1, 14, WOOD[0])
+    for y in range(1, 15):                                     # awning, sloping to the front
+        for x in range(1, 31):
+            color = CREAM if (x - 1) // 5 % 2 else CLAY[1]
+            v.block(x, y, 17 - y // 3, 1, 1, 2, color)
+    for x in range(1, 31):                                     # scalloped front edge
+        if (x - 1) % 5 not in (0, 4):
+            v.put(x, 14, 12, CREAM if (x - 1) // 5 % 2 else CLAY[1])
+
+
+BUILDING_ART = {"crate": bld_crate, "market_stall": bld_market_stall}
+
+
+def bld_plain(v) -> None:
+    v.block(1, 1, 0, v.width - 2, SIZE - 2, 10, WOOD[1])
+    v.block(1, 1, 10, v.width - 2, SIZE - 2, 1, WOOD[2])
+
+
+def make_building(kind):
+    v = Voxels(width=kind.size[0] * SIZE)
+    BUILDING_ART.get(kind.id, bld_plain)(v)                    # new buildings start as a shed
+    return v.slices
+
+
 STACKS = {
     "cube": make_cube, "tree": make_tree, "fella": make_fella, "plot": make_plot,
     **{f"grass_{i}": (lambda i=i: make_grass(i)) for i in range(4)},
@@ -308,6 +443,8 @@ STACKS = {
     "weeds": make_weeds,
     **{f"{crop.stack}_{i}": (lambda c=crop, i=i: make_crop(c.id, i, c.stages))
        for crop in load_crops().values() for i in range(crop.stages)},
+    **{item.stack: (lambda i=item: make_item(i.id)) for item in load_items(load_crops()).values()},
+    **{kind.stack: (lambda k=kind: make_building(k)) for kind in load_buildings().values()},
     "cursor": lambda: make_cursor(CREAM),
     "cursor_locked": lambda: make_cursor(CLAY[1]),
 }
@@ -315,13 +452,16 @@ STACKS = {
 
 # Icons: K outline, C bubble, other letters as listed.
 ICON_COLORS = {"K": INK, "C": CREAM, "b": BLUE[1], "B": BLUE[2], "g": LEAF[1], "G": LEAF[2],
-               "s": SOIL[1], "r": RED, "o": ORANGE, "w": WOOD[1], "y": STRAW[1]}
+               "s": SOIL[1], "r": RED, "o": ORANGE, "w": WOOD[1], "y": STRAW[1], "Y": STRAW[2], "z": STRAW[0]}
 ICONS = {
     "icon_plant": ("CCCCCCC", "CGGCGGC", "CCGgGCC", "CCCgCCC", "CCCgCCC", "CsssssC", "CCCCCCC"),
     "icon_water": ("CCCbCCC", "CCCbCCC", "CCbBbCC", "CbBBbbC", "CbBbbbC", "CCbbbCC", "CCCCCCC"),
     "icon_weed": ("CrCCCrC", "CCrCrCC", "CgCrCgC", "CCrgrCC", "CrCgCrC", "CCCgCCC", "CCCCCCC"),
     "icon_harvest": ("CCGCGCC", "CCCGCCC", "CooCooC", "CoooooC", "CyyyyyC", "CwywywC", "CCwwwCC"),
+    "icon_carry": ("CCCCCCC", "wwwwwww", "wyyyyyw", "wwwwwww", "wyyyyyw", "wwwwwww", "CCCCCCC"),
 }
+COIN = ("..yyyyy..", ".yYYYYYy.", "yYYyyyYYz", "yYyYYYyYz", "yYyYYYyYz", "yYyYYYyYz", "yYYyyyYYz",
+        ".yYYYYYz.", "..zzzzz..")
 
 
 def make_icon(rows) -> Image.Image:
@@ -348,7 +488,8 @@ def write_stack(out_dir: Path, name: str, slices) -> None:
         old.unlink()
     for i, img in enumerate(slices):
         img.save(folder / f"{name}_{i:02d}.png")
-    info = {"layer_height": 1, "pivot": [SIZE // 2, SIZE // 2]}
+    width, height = slices[0].size
+    info = {"layer_height": 1, "pivot": [width // 2, height // 2]}
     (folder / f"{name}.json").write_text(json.dumps(info) + "\n")
 
 
@@ -357,6 +498,12 @@ def main(out_dir: Path = ROOT / "assets" / "stacks", ui_dir: Path | None = None)
     ui_dir.mkdir(parents=True, exist_ok=True)
     for name, rows in ICONS.items():
         make_icon(rows).save(ui_dir / f"{name}.png")
+    coin = Image.new("RGBA", (9, 9))
+    for y, row in enumerate(COIN):
+        for x, letter in enumerate(row):
+            if letter != ".":
+                coin.putpixel((x, y), ICON_COLORS[letter])
+    coin.save(ui_dir / "coin.png")
     for name, make in STACKS.items():
         slices = make()
         write_stack(out_dir, name, slices)

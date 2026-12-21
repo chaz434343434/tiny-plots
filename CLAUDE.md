@@ -26,6 +26,11 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   fella.py is the state machine, pathfind.py the A*, data/fellas.json the speeds and starters.
   A plot is a tile with `planned` set (World.set_plot / clear_plot); fellas plant and replant it.
   Change buildings only through World.set_occupant, so cached paths update.
-  Harvests are only counted (Simulation.harvested) until Phase 6 adds items and CARRY.
-  Left/right click and the help text in app.py are temporary until the Phase 7 UI.
-- Next: Phase 6, only when the user asks.
+- Phase 6 done. economy.py (Inventory, Economy, items), buildings.py (types in data/buildings.json),
+  data/start.json (starting gold and buildings). Raw crops take name and price from crops.json.
+  Harvest -> fella.carrying -> storage via Task(CARRY, deliver=True), or a pile in World.piles when
+  it cannot be delivered. Place buildings with World.add_building / remove_building.
+  game/ui/hud.py shows gold, stock and the sell buttons, and gets clicks before the world.
+  seed_cost and building cost are not charged yet (Phase 7 shop / seed picker).
+  Left/right click plot marking and the help text in app.py are temporary until the Phase 7 UI.
+- Next: Phase 7, only when the user asks.

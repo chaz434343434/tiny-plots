@@ -1,0 +1,7 @@
+{
+  "gold": 0,
+  "buildings": [
+    {"type": "crate", "at": [1, 0]},
+    {"type": "market_stall", "at": [3, 0]}
+  ]
+}

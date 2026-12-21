@@ -2,7 +2,9 @@
 
 from random import Random
 
+from game.core.buildings import Building, BuildingType, load_buildings
 from game.core.crop import Crop, CropType, load_crops
+from game.core.economy import Inventory
 from game.core.tile import Tile
 
 WORLD_SIZE = (40, 40)
@@ -12,12 +14,17 @@ START_SIZE = 6
 class World:
     def __init__(self, width: int = WORLD_SIZE[0], height: int = WORLD_SIZE[1],
                  start_size: int = START_SIZE, seed: int = 1,
-                 crops: dict[str, CropType] | None = None):
+                 crops: dict[str, CropType] | None = None,
+                 building_types: dict[str, BuildingType] | None = None):
         if width <= 0 or height <= 0:
             raise ValueError("world size must be positive")
         self.width, self.height, self.seed = width, height, seed
         self.rng = Random(seed)
         self.crops = load_crops() if crops is None else crops
+        self.building_types = load_buildings() if building_types is None else building_types
+        self.buildings: dict[str, Building] = {}
+        self._next_building = 1
+        self.piles: dict[tuple[int, int], Inventory] = {}    # items lying on the ground
         self.planted: dict[tuple[int, int], Tile] = {}    # tiles with a crop
         self.plots: dict[tuple[int, int], Tile] = {}      # tiles with a planned crop
         self.walk_version = 0                             # goes up when paths may change
@@ -45,12 +52,12 @@ class World:
         return tile is not None and tile.owned and tile.occupant is None
 
     def can_place(self, x: int, y: int, width: int = 1, height: int = 1) -> bool:
-        """Whether something this big fits with its top-left corner at (x, y)."""
+        """Whether a building this big fits with its top-left corner at (x, y)."""
         for ty in range(y, y + height):
             for tx in range(x, x + width):
                 tile = self.get(tx, ty)
                 if (tile is None or not tile.owned or tile.occupant is not None
-                        or tile.crop is not None):
+                        or tile.crop is not None or (tx, ty) in self.piles):
                     return False
         return True
 
@@ -65,6 +72,48 @@ class World:
             self.clear_plot(x, y)
         self.get(x, y).occupant = occupant
         self.walk_version += 1
+
+    def add_building(self, type_id: str, x: int, y: int) -> Building | None:
+        kind = self.building_types[type_id]
+        if not self.can_place(x, y, *kind.size):
+            return None
+        building = Building(f"{type_id}_{self._next_building}", kind, x, y)
+        self._next_building += 1
+        self.buildings[building.id] = building
+        for cell in building.cells:
+            self.set_occupant(*cell, building.id)
+        return building
+
+    def remove_building(self, building_id: str) -> None:
+        for cell in self.buildings.pop(building_id).cells:
+            self.set_occupant(*cell, None)
+
+    def building_at(self, x: int, y: int) -> Building | None:
+        tile = self.get(x, y)
+        return self.buildings.get(tile.occupant) if tile else None
+
+    def storages(self) -> list[Building]:
+        return [b for b in self.buildings.values() if b.type.stores]
+
+    def access_cells(self, building: Building) -> list[tuple[int, int]]:
+        """Walkable tiles next to a building, where a fella can stand to use it."""
+        around = {(t.x, t.y): None for cell in building.cells for t in self.neighbors(*cell)}
+        return [cell for cell in around if self.is_walkable(*cell)]
+
+    # Items on the ground
+
+    def drop(self, cell: tuple[int, int], items: Inventory) -> None:
+        if items.total:
+            items.move_to(self.piles.setdefault(cell, Inventory()))
+
+    def pick_up(self, cell: tuple[int, int], into: Inventory, limit: int) -> int:
+        pile = self.piles.get(cell)
+        if pile is None:
+            return 0
+        moved = pile.move_to(into, limit)
+        if not pile.total:
+            del self.piles[cell]
+        return moved
 
     def set_plot(self, x: int, y: int, crop_id: str) -> bool:
         """Choose what grows here. A crop already growing is finished first."""
@@ -89,9 +138,12 @@ class World:
 
     # Farm work. Each returns something truthy if it changed the tile.
 
+    def can_plant(self, x: int, y: int) -> bool:
+        return self.is_walkable(x, y) and self.get(x, y).crop is None
+
     def plant(self, x: int, y: int, crop_id: str) -> bool:
         crop_type = self.crops[crop_id]
-        if not self.can_place(x, y):
+        if not self.can_plant(x, y):
             return False
         self.set_plot(x, y, crop_id)
         tile = self.get(x, y)

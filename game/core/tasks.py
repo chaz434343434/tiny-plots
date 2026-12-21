@@ -11,19 +11,24 @@ class TaskType(Enum):
     WATER = "water"
     WEED = "weed"
     HARVEST = "harvest"
-    CARRY = "carry"            # Phase 6
+    CARRY = "carry"
     FISH = "fish"              # later
     CRAFT = "craft"            # Phase 9
 
 
 FARM_TASKS = (TaskType.PLANT, TaskType.WATER, TaskType.WEED, TaskType.HARVEST)
+JOBS = (*FARM_TASKS, TaskType.CARRY)               # everything fellas can do so far
 
 
 @dataclass(frozen=True)
 class Task:
+    """A job on a tile. CARRY means picking up a pile there, or, with `deliver` set,
+    bringing what is in the hands to the storage building there."""
+
     type: TaskType
     x: int
     y: int
+    deliver: bool = False
 
     @property
     def cell(self) -> tuple[int, int]:
@@ -43,8 +48,13 @@ class TaskBoard:
         tile = self.world.get(task.x, task.y)
         if tile is None:
             return False
+        if task.deliver:
+            building = self.world.building_at(task.x, task.y)
+            return building is not None and building.type.stores
+        if task.type is TaskType.CARRY:
+            return task.cell in self.world.piles and bool(self.world.storages())
         if task.type is TaskType.PLANT:
-            return tile.planned is not None and self.world.can_place(task.x, task.y)
+            return tile.planned is not None and self.world.can_plant(task.x, task.y)
         crop = tile.crop
         if crop is None:
             return False
@@ -57,8 +67,9 @@ class TaskBoard:
         return False
 
     def scan(self) -> None:
-        """Rebuild the list from what the plots need right now."""
-        found = (Task(kind, x, y) for x, y in self.world.plots for kind in FARM_TASKS)
+        """Rebuild the list from what the plots and piles need right now."""
+        found = [Task(kind, x, y) for x, y in self.world.plots for kind in FARM_TASKS]
+        found += [Task(TaskType.CARRY, x, y) for x, y in self.world.piles]
         self.tasks = {task: None for task in found if self.is_valid(task)}
 
     def open_tasks(self) -> list[Task]:

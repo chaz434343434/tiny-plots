@@ -7,6 +7,7 @@ from enum import Enum
 from pathlib import Path
 
 from game.core.clock import TICK_RATE
+from game.core.economy import Inventory
 from game.core.pathfind import Pathfinder
 from game.core.tasks import Task, TaskBoard, TaskType
 
@@ -30,6 +31,7 @@ class FellaRules:
     xp_per_level: int
     speed_per_level: float
     max_level: int
+    carry_limit: int
     starters: tuple[tuple[str, tuple[TaskType, ...]], ...]
 
 
@@ -49,6 +51,8 @@ class Fella:
         self.enabled = set(priority)
         self.xp: Counter[TaskType] = Counter()
 
+        self.carrying = Inventory()
+
         self.cell = cell                       # last tile fully reached
         self.x, self.y = map(float, cell)      # position in tiles
         self.last_x, self.last_y = self.x, self.y    # one tick ago, for smooth drawing
@@ -61,8 +65,12 @@ class Fella:
         self.path_version = -1
         self.work_left = 0.0                   # in ticks at normal speed
         self.rest = 0
-        self.unreachable: set[tuple[int, int]] = set()    # cells, until the map changes
+        self.unreachable: set[Task] = set()    # skipped until the map changes
         self.unreachable_version = -1
+
+    @property
+    def free_hands(self) -> int:
+        return self.rules.carry_limit - self.carrying.total
 
     # Skills
 
@@ -121,22 +129,66 @@ class Fella:
         if self.unreachable_version != paths.world.walk_version:
             self.unreachable.clear()
             self.unreachable_version = paths.world.walk_version
-        rank = {kind: i for i, kind in enumerate(self.priority) if kind in self.enabled}
+        if self.carrying.total:
+            # Fill up on more goods first, then bring everything to storage.
+            kinds = {TaskType.HARVEST, TaskType.CARRY} if self.free_hands > 0 else set()
+        else:
+            kinds = self.enabled
+        if self._claim_nearest(board, kinds & self.enabled):
+            return
+        if self.carrying.total and self._deliver_or_drop(paths):
+            return
+        self.state, self.rest = FellaState.IDLE, REST_TICKS
+
+    def _claim_nearest(self, board: TaskBoard, kinds: set[TaskType]) -> bool:
+        rank = {kind: i for i, kind in enumerate(self.priority) if kind in kinds}
         options = [t for t in board.open_tasks()
-                   if t.type in rank and t.cell not in self.unreachable]
+                   if t.type in rank and t not in self.unreachable]
         options.sort(key=lambda t: (rank[t.type],
                                     abs(t.x - self.cell[0]) + abs(t.y - self.cell[1])))
         for task in options:
             if board.claim(task, self.id):
                 self.task = task
                 self.state = FellaState.PATHFIND
-                return
-        self.state, self.rest = FellaState.IDLE, REST_TICKS
+                return True
+        return False
+
+    def _deliver_or_drop(self, paths: Pathfinder) -> bool:
+        """Head for the nearest storage. Without one, or if not a carrier, put it all down."""
+        world = paths.world
+        if TaskType.CARRY in self.enabled:
+            routes = []
+            for storage in world.storages():
+                path = paths.path(self.cell, *world.access_cells(storage))
+                if path is not None:
+                    routes.append((len(path), storage.x, storage.y))
+            if routes:
+                _, x, y = min(routes)
+                # Not claimed on the board: any number of fellas can share a crate.
+                self.task = Task(TaskType.CARRY, x, y, deliver=True)
+                self.state = FellaState.PATHFIND
+                return True
+        spots = [self.cell, *((t.x, t.y) for t in world.neighbors(*self.cell))]
+        spot = next((s for s in spots if world.is_walkable(*s)), None)
+        if spot is None:
+            return False
+        world.drop(spot, self.carrying)
+        return True                            # hands are free, so choose again next tick
+
+    def _route(self, paths: Pathfinder) -> list[tuple[int, int]] | None:
+        world, task = paths.world, self.task
+        if task.deliver:
+            return paths.path(self.cell, *world.access_cells(world.building_at(*task.cell)))
+        if task.type is TaskType.CARRY and not any(
+                paths.path(task.cell, *world.access_cells(s)) is not None
+                for s in world.storages()):
+            return None                        # no point picking up what cannot be delivered
+        return paths.path(self.cell, task.cell)
 
     def _plan(self, board: TaskBoard, paths: Pathfinder) -> None:
-        path = paths.path(self.cell, self.task.cell)
+        path = self._route(paths)
         if path is None:
-            self.unreachable.add(self.task.cell)
+            self.unreachable.add(self.task)
             self.drop_task(board)
             self.state = FellaState.CHOOSE_TASK
             return

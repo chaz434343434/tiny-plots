@@ -1,0 +1,9 @@
+{
+  "carrot": {"stack": "item_carrot"},
+  "wheat": {"stack": "item_wheat"},
+  "tomato": {"stack": "item_tomato"},
+  "berry": {"stack": "item_berry"},
+  "pumpkin": {"stack": "item_pumpkin"},
+  "flour": {"name": "Flour", "price": 24, "stack": "item_flour"},
+  "jam": {"name": "Jam", "price": 55, "stack": "item_jam"}
+}

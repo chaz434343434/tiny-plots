@@ -16,7 +16,8 @@ from game.render.palette import CREAM, INK, VOID
 from game.render.renderer import Renderer
 from game.render.stack import StackSprite
 from game.render.viewport import INTERNAL_SIZE, fit, present, window_to_internal
-from game.render.world_view import WorldView
+from game.render.world_view import WorldView, load_item_sprites
+from game.ui.hud import Hud
 
 TITLE = "Tiny Plots"
 WINDOW_SIZE = (1280, 720)
@@ -56,8 +57,11 @@ class App:
         self.clock = FixedClock()
         self.sim = Simulation()
         self.world = self.sim.world
-        self.view = WorldView(self.world)
-        self.fella_view = FellaView(self.sim)
+        items = load_item_sprites(self.sim.economy.items)
+        self.view = WorldView(self.world, items)
+        self.fella_view = FellaView(self.sim, items)
+        self.hud = Hud(self.sim, self.font, items)
+        self.painting = 0          # mouse button that is marking plots while held
         self.camera = Camera(self.view.bounds[0] / 2, self.view.bounds[1] / 2, zoom=2)
         self.renderer = Renderer(self.camera)
         self.hovered = None        # the Tile under the mouse, if any
@@ -80,8 +84,17 @@ class App:
             if choice < len(self.world.crops):
                 self.seed = list(self.world.crops)[choice]
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button in (SET_PLOT, CLEAR_PLOT):
-            self.update_hover()
-            self.farm(event.button)
+            # The HUD gets the click first. Only clicks it leaves alone reach the world.
+            pos = self.mouse_pos()
+            if self.hud.contains(pos):
+                if event.button == SET_PLOT:
+                    self.hud.click(pos)
+            else:
+                self.painting = event.button
+                self.update_hover()
+                self.farm(event.button)
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == self.painting:
+            self.painting = 0
         elif event.type == pygame.MOUSEWHEEL:
             self.camera.step_zoom(event.y, self.mouse_pos())
         elif event.type == pygame.MOUSEMOTION and event.buttons[1]:
@@ -101,11 +114,10 @@ class App:
     def update_hover(self) -> None:
         """Find the tile under the mouse. A held button acts on each new tile."""
         before = self.hovered
-        self.hovered = self.view.tile_at(self.camera, self.mouse_pos())
-        if self.hovered is not before:
-            left, _, right = pygame.mouse.get_pressed()
-            if left or right:
-                self.farm(SET_PLOT if left else CLEAR_PLOT)
+        pos = self.mouse_pos()
+        self.hovered = None if self.hud.contains(pos) else self.view.tile_at(self.camera, pos)
+        if self.painting and self.hovered is not before:
+            self.farm(self.painting)
 
     def mouse_pos(self) -> tuple[int, int] | None:
         """Mouse position on the internal surface, or None when it is elsewhere."""
@@ -134,6 +146,7 @@ class App:
         self.renderer.flush(self.internal)
         self.draw_ms += ((time.perf_counter() - start) * 1000 - self.draw_ms) * 0.05
         self.draw_farm_help()
+        self.hud.draw(self.internal, self.mouse_pos())
         if self.show_debug:
             scale, _ = fit(self.window.size)
             lines = (
@@ -158,10 +171,10 @@ class App:
         """Temporary text for the temporary controls."""
         lines = [f"1-{len(self.world.crops)} seed: {self.world.crops[self.seed].name}   "
                  "Click: farm here   Right-click: clear"]
-        if self.sim.harvested:
-            lines.append("Harvested: " + ", ".join(
-                f"{self.world.crops[c].name} {n}" for c, n in self.sim.harvested.items()))
         crop = self.hovered.crop if self.hovered else None
+        building = self.world.building_at(self.hovered.x, self.hovered.y) if self.hovered else None
+        if building:
+            lines.insert(0, building.type.name)
         if self.hovered and self.hovered.planned and not crop:
             lines.insert(0, f"{self.world.crops[self.hovered.planned].name}, waiting to be planted")
         if crop:
@@ -190,6 +203,7 @@ class App:
             self.pan_with_keys((now - last) / NS_PER_SECOND)
             self.camera.clamp(self.view.bounds)
             self.update_hover()
+            self.hud.update((now - last) / NS_PER_SECOND)
             last = now
             for _ in range(ticks):
                 self.tick()

@@ -8,14 +8,15 @@ Cell = tuple[int, int]
 MAX_CACHED = 4096
 
 
-def find_path(world: World, start: Cell, goal: Cell) -> list[Cell] | None:
-    """Cells to step on after `start`, ending at `goal`, or None if unreachable.
+def find_path(world: World, start: Cell, *goals: Cell) -> list[Cell] | None:
+    """Cells to step on after `start` to reach the nearest goal, or None if there is no way.
 
     The start itself may be blocked, so a fella caught under a new building can leave.
     """
-    if start == goal:
+    if start in goals:
         return []
-    if not world.is_walkable(*goal):
+    goals = [goal for goal in goals if world.is_walkable(*goal)]
+    if not goals:
         return None
     came_from: dict[Cell, Cell | None] = {start: None}
     cost = {start: 0}
@@ -23,7 +24,7 @@ def find_path(world: World, start: Cell, goal: Cell) -> list[Cell] | None:
     frontier = [(0, 0, start)]
     while frontier:
         _, _, cell = heappop(frontier)
-        if cell == goal:
+        if cell in goals:
             path = []
             while cell != start:
                 path.append(cell)
@@ -36,7 +37,7 @@ def find_path(world: World, start: Cell, goal: Cell) -> list[Cell] | None:
                 cost[step] = new_cost
                 came_from[step] = cell
                 order += 1
-                guess = abs(step[0] - goal[0]) + abs(step[1] - goal[1])
+                guess = min(abs(step[0] - gx) + abs(step[1] - gy) for gx, gy in goals)
                 heappush(frontier, (new_cost + guess, order, step))
     return None
 
@@ -47,14 +48,14 @@ class Pathfinder:
     def __init__(self, world: World):
         self.world = world
         self.version = world.walk_version
-        self._cache: dict[tuple[Cell, Cell], list[Cell] | None] = {}
+        self._cache: dict[tuple[Cell, ...], list[Cell] | None] = {}
 
-    def path(self, start: Cell, goal: Cell) -> list[Cell] | None:
+    def path(self, start: Cell, *goals: Cell) -> list[Cell] | None:
         if self.version != self.world.walk_version or len(self._cache) >= MAX_CACHED:
             self.version = self.world.walk_version
             self._cache.clear()
-        key = (start, goal)
+        key = (start, *goals)
         if key not in self._cache:
-            self._cache[key] = find_path(self.world, start, goal)
+            self._cache[key] = find_path(self.world, *key)
         found = self._cache[key]
         return None if found is None else list(found)

@@ -3,6 +3,7 @@
 import math
 import random
 
+from game.core.economy import Item
 from game.core.tile import Tile
 from game.core.world import World
 from game.render.camera import Camera
@@ -16,9 +17,20 @@ TUFT_CHANCE = 0.22
 TUFTS = ("tuft_a", "tuft_b", "tuft_c")
 
 
+# Where the items of a pile lie; more items show more of them.
+PILE_SPOTS = ((0, 0, 0), (-4, 2, 0), (4, 2, 0), (-2, -4, 0), (3, -4, 0), (0, 1, 4))
+
+
+def load_item_sprites(items: dict[str, Item]) -> dict[str, StackSprite]:
+    return {item.id: StackSprite.load(item.stack) for item in items.values()}
+
+
 class WorldView:
-    def __init__(self, world: World):
+    def __init__(self, world: World, item_sprites: dict[str, StackSprite] | None = None):
         self.world = world
+        self.item_sprites = item_sprites or {}
+        self.buildings = {kind.id: StackSprite.load(kind.stack)
+                          for kind in world.building_types.values()}
         # Both looks of everything on the ground: [locked, owned].
         self.grass = [self._looks(f"grass_{i}") for i in range(4)]
         tufts = [self._looks(name) for name in TUFTS]
@@ -83,10 +95,19 @@ class WorldView:
                             renderer.add(self.weeds, x + half, y + half + 0.1)
                     continue
                 renderer.add(self.ground[index][owned], x + half, y + half, layer=GROUND)
-                tuft = self.tufts.get((tx, ty))
+                tuft = self.tufts.get((tx, ty)) if tile.occupant is None else None
                 if tuft:
                     looks, dx, dy = tuft
                     renderer.add(looks[owned], x + dx, y + dy)
+        for building in world.buildings.values():
+            w, h = building.type.size
+            renderer.add(self.buildings[building.type.id],
+                         (building.x + w / 2) * TILE, (building.y + h / 2) * TILE)
+        for (tx, ty), pile in world.piles.items():
+            goods = [item_id for item_id, n in pile.items() for _ in range(n)]
+            for item_id, (dx, dy, lift) in zip(goods, PILE_SPOTS):
+                renderer.add(self.item_sprites[item_id], tx * TILE + half + dx,
+                             ty * TILE + half + 4 + dy + lift, lift=lift)
         if hovered is not None:
             renderer.add(self.cursors[hovered.owned], hovered.x * TILE + half,
                          hovered.y * TILE + half, layer=MARKS)
