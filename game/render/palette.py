@@ -27,6 +27,6 @@ DAWN = (255, 226, 204)
 DUSK = (255, 206, 168)
 TWILIGHT = (160, 146, 204)
 NIGHT = (108, 116, 184)
-LAMP = ((190, 160, 170), (226, 196, 172), (255, 234, 196))    # lantern light, outside to inside
+LAMP = ((150, 134, 172), (198, 158, 150), (240, 204, 152), (255, 236, 188))    # lantern light, outside to inside
 TINTS = ("FOG", "WET", "GHOST_OK", "GHOST_BAD", "DAWN", "DUSK", "TWILIGHT", "NIGHT", "LAMP",
          "TINTS")

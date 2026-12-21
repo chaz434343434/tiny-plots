@@ -148,12 +148,12 @@ class WorldView:
         return self._joints[building.id]
 
     def lamps(self, camera: Camera) -> list[tuple[int, int, int]]:
-        """Every lantern as (screen x, screen y, radius in pixels)."""
+        """Every lantern as (screen x, screen y, radius in unzoomed pixels)."""
         found = []
         for b in self.world.buildings.values():
             if b.type.glow:
                 x, y = camera.world_to_screen((b.x + b.type.size[0] / 2) * TILE, (b.y + 0.5) * TILE)
-                found.append((x, y, round(b.type.glow * TILE * camera.zoom)))
+                found.append((x, y, round(b.type.glow * TILE)))
         return found
 
     def queue(self, renderer: Renderer, hovered: Tile | None = None, ok: bool | None = None,

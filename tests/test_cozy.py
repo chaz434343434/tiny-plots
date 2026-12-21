@@ -163,6 +163,15 @@ def test_lamps_only_brighten_the_dark():
     assert sum(surface.get_at((240, 135))[:3]) > sum(surface.get_at((10, 10))[:3]) + 150
 
 
+@pytest.mark.parametrize("zoom", ZOOMS)
+def test_lamp_light_is_made_of_sprite_sized_pixels(zoom):
+    glow = NightLight(INTERNAL_SIZE)._glow(40, zoom)
+    small = pygame.transform.scale_by(glow, 1 / zoom)
+    assert small.get_size() == (80, 60)
+    assert pygame.image.tobytes(pygame.transform.scale_by(small, zoom), "RGB") \
+        == pygame.image.tobytes(glow, "RGB")
+
+
 def test_shadow_falls_away_from_the_sun():
     sprite = StackSprite.load("deco_statue")
     east, px, _ = sprite.shadow((0.75, 0)).bake()

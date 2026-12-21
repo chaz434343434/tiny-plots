@@ -68,7 +68,7 @@ def main() -> None:
         fellas.queue(renderer, 0.5, view.sun)
         renderer.flush(internal)
         particles.draw(internal, renderer.camera)
-        night.apply(internal, share, view.lamps(renderer.camera))
+        night.apply(internal, share, view.lamps(renderer.camera), renderer.camera.zoom)
         present(internal, window, (0, 0, 0))
         return (time.perf_counter() - start) * 1000
 

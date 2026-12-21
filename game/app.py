@@ -233,7 +233,8 @@ class App:
         self.fella_view.queue(self.renderer, alpha, self.view.sun)
         self.renderer.flush(self.internal)
         self.particles.draw(self.internal, self.camera)
-        self.night.apply(self.internal, time_of_day, self.view.lamps(self.camera))
+        self.night.apply(self.internal, time_of_day, self.view.lamps(self.camera),
+                         self.camera.zoom)
         self.ui.draw(self.internal, self.mouse_pos(), self.hovered)
         self.draw_ms += ((time.perf_counter() - start) * 1000 - self.draw_ms) * 0.05
         if self.show_debug:

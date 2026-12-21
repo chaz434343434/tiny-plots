@@ -1,5 +1,7 @@
 """Time of day: the sun's position for shadows, and the night tint with lamp light."""
 
+import math
+
 import pygame
 
 from game.render.palette import DAWN, DUSK, LAMP, NIGHT, TWILIGHT
@@ -10,6 +12,9 @@ START = 0.08               # a new farm begins on a clear morning
 SUNSET = 0.70              # share of the day when shadows end
 SUN_STEPS = 9
 WHITE = (255, 255, 255)
+LAMP_CORE = 0.75           # bands fill this share of the radius; the rest is the bright middle
+DITHER_WIDTH = 0.8         # share of each band that is speckled into the next one
+DITHER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))    # 4x4 Bayer pattern
 
 # (share of the day, color everything is multiplied by); blended in between.
 SKY = ((0.0, DAWN), (0.06, WHITE), (0.54, WHITE), (0.64, DUSK), (0.73, TWILIGHT),
@@ -43,27 +48,33 @@ class NightLight:
 
     def __init__(self, size: tuple[int, int]):
         self.light = pygame.Surface(size)
-        self._glows: dict[int, pygame.Surface] = {}
+        self._glows: dict[tuple[int, int], pygame.Surface] = {}
 
-    def _glow(self, radius: int) -> pygame.Surface:
-        if radius not in self._glows:
-            image = pygame.Surface((2 * radius, round(2 * radius * TILT)))
-            for color, share in zip(LAMP, (1, 0.72, 0.42)):    # rings, to stay pixel-arty
-                ring = image.get_rect().scale_by(share)
-                pygame.draw.ellipse(image, color, ring)
-            self._glows[radius] = image
-        return self._glows[radius]
+    def _glow(self, radius: int, zoom: int) -> pygame.Surface:
+        """Bands of light with dithered edges, in pixels as big as those of the sprites."""
+        if (radius, zoom) not in self._glows:
+            half = math.ceil(radius * TILT)
+            image = pygame.Surface((2 * radius, 2 * half))
+            for y in range(2 * half):
+                for x in range(2 * radius):
+                    away = math.hypot(x + 0.5 - radius, (y + 0.5 - half) / TILT) / radius
+                    grain = (DITHER[y % 4][x % 4] + 0.5) / 16 - 0.5
+                    band = math.floor((1 - away) * len(LAMP) / LAMP_CORE + grain * DITHER_WIDTH)
+                    if band >= 0:
+                        image.set_at((x, y), LAMP[min(band, len(LAMP) - 1)])
+            self._glows[radius, zoom] = pygame.transform.scale_by(image, zoom)
+        return self._glows[radius, zoom]
 
     def apply(self, surface: pygame.Surface, share: float,
-              lamps: list[tuple[int, int, int]]) -> None:
-        """`lamps` holds (screen x, screen y, radius in pixels)."""
+              lamps: list[tuple[int, int, int]], zoom: int = 1) -> None:
+        """`lamps` holds (screen x, screen y, radius in unzoomed pixels)."""
         color = sky_color(share)
         if color == WHITE:
             return
         self.light.fill(color)
         if sum(color) < sum(DUSK):             # lamps go on when it gets dark
             for x, y, radius in lamps:
-                glow = self._glow(radius)
+                glow = self._glow(radius, zoom)
                 self.light.blit(glow, glow.get_rect(center=(x, y)),
                                 special_flags=pygame.BLEND_RGB_MAX)
         surface.blit(self.light, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
