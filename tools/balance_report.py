@@ -2,7 +2,8 @@
 
 1. Gold per minute for each crop, for several fella counts, after seed costs.
 2. What land costs as the farm grows.
-3. A simple robot player's first hour, to see whether progress feels smooth.
+3. What each production recipe adds per minute.
+4. A simple robot player's first hour, to see whether progress feels smooth.
 """
 
 import argparse
@@ -67,12 +68,37 @@ def print_land() -> None:
         print(f"  after buying {bought:>3}: {price:>8.0f} gold")
 
 
+def print_recipes() -> None:
+    sim = Simulation()
+    items = sim.economy.items
+    print("\nProduction, running nonstop")
+    print(f"{'building':<16}{'makes':<12}{'cost':>5}{'gold/min added':>16}{'payback min':>13}")
+    for kind in sim.world.building_types.values():
+        for data in kind.recipes:
+            item = items[next(iter(data["out"]))]
+            if item.price:
+                gain = (item.price - sum(items[i].price * n for i, n in data["in"].items())) \
+                    * 60 / data["seconds"]
+                print(f"{kind.name:<16}{item.name:<12}{kind.cost:>5}{gain:>16.1f}"
+                      f"{kind.cost / gain:>13.0f}")
+
+
+# What the robot builds, in order, once the crop it needs is unlocked.
+BUILD_ORDER = (("workshop", "tomato"), ("mill", "wheat"), ("cottage", "tomato"),
+               ("jam_press", "berry"), ("sprinkler", "wheat"), ("beehive", "berry"),
+               ("cellar", "berry"), ("cottage", "berry"), ("tree_tap", "pumpkin"),
+               ("jam_press", "pumpkin"), ("cottage", "pumpkin"), ("beehive", "pumpkin"))
+PLOTS_PER_INPUT = 4
+
+
 class Robot:
     """Plays sensibly but not cleverly: unlock when possible, then expand."""
 
     def __init__(self, sim: Simulation):
         self.sim = sim
         self.log: list[tuple[float, str]] = []
+        self.to_build = list(BUILD_ORDER)
+        self.fellas = len(sim.fellas)
 
     def note(self, text: str) -> None:
         self.log.append((self.sim.ticks / MINUTE, text))
@@ -91,20 +117,60 @@ class Robot:
             return missing[0]
         return max(self.sim.unlocked, key=lambda c: self.sim.world.crops[c].sell_price)
 
+    def crop_mix(self) -> list[str]:
+        """Crops the buildings need, a few plots each."""
+        needed = [i for p in self.sim.production.values() if p.recipe
+                  for i in p.recipe.inputs if i in self.sim.unlocked]
+        return [crop for crop in needed for _ in range(PLOTS_PER_INPUT)]
+
+    def craft(self) -> None:
+        sim = self.sim
+        if len(sim.fellas) > self.fellas:
+            self.fellas = len(sim.fellas)
+            self.note(f"{sim.fellas[-1].type.name.lower()} (fella {self.fellas})")
+        for building_id, p in sim.production.items():
+            if p.running and p.running.fella or p.recipe and p.recipe.fella:
+                continue
+            for index, recipe in enumerate(p.recipes):
+                crops = set(recipe.inputs) & set(sim.world.crops)
+                if recipe.fella and crops <= sim.unlocked and sim.choose_recipe(building_id, index):
+                    break
+
+    def build_next(self) -> bool:
+        """Build when affordable. Returns whether it is worth saving for."""
+        sim = self.sim
+        if not self.to_build or self.to_build[0][1] not in sim.unlocked:
+            return False
+        type_id = self.to_build[0][0]
+        for cell in reversed(free_cells(sim)):
+            if not sim.why_not_build(type_id, *cell):
+                sim.build(type_id, *cell)
+                self.to_build.pop(0)
+                self.note(f"built {type_id}")
+                return False
+        return True
+
     def act(self) -> None:
         sim, world = self.sim, self.sim.world
+        self.craft()
+        building = self.build_next()
         target = self.next_crop()
         if target and sim.unlock_crop(target.id):
             self.note(f"unlocked {target.name}")
         crop = self.wanted_crop()
-        for x, y in list(world.plots):
-            if world.get(x, y).planned != crop:
-                world.set_plot(x, y, crop)
+        mix = self.crop_mix()
+        for i, (x, y) in enumerate(list(world.plots)):
+            wanted = mix[i] if i < len(mix) else crop
+            if world.get(x, y).planned != wanted:
+                world.set_plot(x, y, wanted)
         limit = PLOTS_PER_FELLA * len(sim.fellas)
-        for cell in free_cells(sim)[:max(0, limit - len(world.plots))]:
+        # Leave the farthest tiles free for the next building.
+        for cell in free_cells(sim)[:-4][:max(0, limit - len(world.plots))]:
             world.set_plot(*cell, crop)
         # Keep saving for the next crop, but let spare gold go into land.
         saving = target.unlock_cost if target and not sim.missing_harvests(target.id) else 0
+        if building:
+            saving = max(saving, world.building_types[self.to_build[0][0]].cost)
         if sim.economy.gold >= saving + 3 * sim.land_price:
             spots = [t for t in world.tiles if not t.owned and world.touches_owned(t.x, t.y)]
             middle = (world.width - 1) / 2, (world.height - 1) / 2
@@ -118,7 +184,7 @@ def play(minutes: int = 60, sim: Simulation | None = None, echo=print) -> Robot:
     robot = Robot(sim or Simulation())
     sim = robot.sim
     echo(f"\nRobot player, {len(sim.fellas)} fellas")
-    echo(f"{'minute':>6}{'gold':>7}{'earned/min':>12}{'plots':>7}{'land':>6}{'goals':>7}  events")
+    echo(f"{'minute':>6}{'gold':>7}{'earned/min':>12}{'plots':>7}{'land':>6}{'fellas':>8}{'goals':>7}  events")
     earned = shown = 0
     for second in range(minutes * 60):
         if second % 5 == 0:
@@ -130,7 +196,7 @@ def play(minutes: int = 60, sim: Simulation | None = None, echo=print) -> Robot:
             events = ", ".join(f"{text} at {when:.0f}" for when, text in robot.log[shown:])
             shown = len(robot.log)
             echo(f"{(second + 1) // 60:>6}{sim.economy.gold:>7}{rate:>12.1f}{len(sim.world.plots):>7}"
-                 f"{sim.world.owned_count:>6}{len(sim.progress.done):>7}  {events}")
+                 f"{sim.world.owned_count:>6}{len(sim.fellas):>8}{len(sim.progress.done):>7}  {events}")
     return robot
 
 
@@ -140,6 +206,7 @@ def main() -> None:
     args = parser.parse_args()
     print_income()
     print_land()
+    print_recipes()
     play(args.minutes)
 
 

@@ -12,6 +12,7 @@ from game.ui.build_menu import BuildMenu
 from game.ui.fella_menu import FellaMenu
 from game.ui.goals_menu import GoalsMenu
 from game.ui.hud import MARGIN, Hud
+from game.ui.make_menu import MakeMenu
 from game.ui.seed_menu import SeedMenu
 from game.ui.shop import Shop
 from game.ui.tools import WorldTools
@@ -38,7 +39,8 @@ class GameUi:
             "Build": BuildMenu(spot, size, sim, self.tools, art, self.close),
             "Fellas": FellaMenu(spot, size, sim, art, self.close),
             "Shop": Shop(spot, size, sim, self.tools, art, self.close),
-            "Goals": GoalsMenu(spot, size, sim, self.close)}
+            "Goals": GoalsMenu(spot, size, sim, self.close),
+            "Make": MakeMenu(spot, size, sim, art, self.close)}    # no toolbar button
         self.menu: str | None = None
         step = BUTTON_WIDTH + 2
         self.toolbar = Container((MARGIN, bar_y), (len(MENUS) * step - 2, TOOLBAR_HEIGHT), [
@@ -67,6 +69,14 @@ class GameUi:
     def open_fella(self, fella_id: int) -> None:
         self.menus["Fellas"].select(fella_id)
         self.open("Fellas")
+
+    def open_building(self, building_id: str) -> None:
+        """Recipes for a production building, the build menu for any other."""
+        if building_id in self.sim.production:
+            self.menus["Make"].show(building_id)
+            self.open("Make")
+        else:
+            self.open("Build")
 
     @property
     def layers(self) -> list[Container]:
@@ -109,6 +119,8 @@ class GameUi:
 
     def update(self, seconds: float) -> None:
         self.hud.update(seconds)
+        if self.menu == "Make" and self.menus["Make"].building_id not in self.sim.production:
+            self.close()                       # it was demolished
         if self.menu:
             self.menus[self.menu].refresh()
 
@@ -138,7 +150,9 @@ class GameUi:
             return self.tools.why_not(tile)
         building = self.sim.world.building_at(tile.x, tile.y)
         if building:
-            return building.type.name
+            if building.id in self.sim.production:
+                return f"{building.type.name}\n{self.sim.production_status(building.id)}"
+            return f"{building.type.name}\n{building.type.text}".strip()
         if tile.crop:
             crop = tile.crop
             lines = [f"{crop.type.name}, {100 * crop.progress // crop.type.grow_ticks}% grown"]

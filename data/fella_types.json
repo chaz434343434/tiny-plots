@@ -1,0 +1,22 @@
+{
+  "farmhand": {
+    "name": "Farmhand", "hat": "straw", "speed": 1.0,
+    "task_bonus": {}, "craft": {"carrot": 20, "fella_part": 1}
+  },
+  "gardener": {
+    "name": "Gardener", "hat": "leaf", "speed": 1.0,
+    "task_bonus": {"weed": 1.6, "water": 1.4}, "craft": {"wheat": 20, "fella_part": 1}
+  },
+  "picker": {
+    "name": "Picker", "hat": "red", "speed": 1.0,
+    "task_bonus": {"harvest": 1.6, "plant": 1.4}, "craft": {"tomato": 20, "fella_part": 1}
+  },
+  "runner": {
+    "name": "Runner", "hat": "blue", "speed": 1.35,
+    "task_bonus": {"carry": 1.5}, "craft": {"berry": 15, "fella_part": 2}
+  },
+  "maker": {
+    "name": "Maker", "hat": "chef", "speed": 1.15,
+    "task_bonus": {"feed": 2.0, "collect": 2.0}, "craft": {"pumpkin": 10, "fella_part": 2}
+  }
+}

@@ -6,8 +6,9 @@ from pathlib import Path
 
 from game.core.clock import TICK_RATE
 from game.core.economy import Economy, load_items
-from game.core.fella import Fella, FellaRules, load_fella_rules
+from game.core.fella import Fella, FellaRules, FellaType, load_fella_rules, load_fella_types
 from game.core.pathfind import Pathfinder
+from game.core.production import KEEP_LIMIT, OUTPUT_LIMIT, Production, Recipe, reserved_items
 from game.core.progression import Progression
 from game.core.tasks import JOBS, TaskBoard, TaskType
 from game.core.world import World
@@ -33,7 +34,10 @@ class Simulation:
         self.unlocked = {crop.id for crop in self.world.crops.values() if not crop.unlock_cost}
         self.progress = Progression()
         self.progress.set("crops_unlocked", len(self.unlocked))
-        self.board = TaskBoard(self.world, self.can_afford_seed)
+        self.fella_types = load_fella_types()
+        self.production: dict[str, Production] = {}    # by building id
+        self.board = TaskBoard(self.world, self.can_afford_seed, self.production,
+                               self.economy.storage)
         self.paths = Pathfinder(self.world)
         self.fellas: list[Fella] = []
         self.ticks = 0
@@ -49,10 +53,12 @@ class Simulation:
         cx, cy = self.world.width // 2, self.world.height // 2
         for i, (name, priority) in enumerate(self.rules.starters):
             self.add_fella(name, (cx - 1 + i % 2, cy), priority)
+        self.scan()
 
     def add_fella(self, name: str, cell: tuple[int, int],
-                  priority: tuple[TaskType, ...] = JOBS) -> Fella:
-        fella = Fella(len(self.fellas), name, cell, self.rules, priority)
+                  priority: tuple[TaskType, ...] = JOBS, type_id: str = "farmhand") -> Fella:
+        fella = Fella(len(self.fellas), name, cell, self.rules, priority,
+                      self.fella_types[type_id])
         self.fellas.append(fella)
         self.progress.set("fellas_owned", len(self.fellas))
         return fella
@@ -144,6 +150,7 @@ class Simulation:
         self.world.add_building(type_id, x, y)
         if self.world.building_types[type_id].decoration:
             self.progress.add("decorations_placed")
+        self._sync_production()
         return True
 
     def move_building(self, building_id: str, x: int, y: int) -> bool:
@@ -169,22 +176,133 @@ class Simulation:
         self.economy.gold += self.refund(building_id)
         self.economy.refunded += self.refund(building_id)
         self.world.remove_building(building_id)
+        production = self.production.pop(building_id, None)
+        if production:
+            production.empty_out().move_to(self.economy.storage)
         return True
+
+    # Production
+
+    def _sync_production(self) -> None:
+        """Give every building with recipes its Production, and forget removed ones."""
+        for building_id in [b for b in self.production if b not in self.world.buildings]:
+            del self.production[building_id]
+        for building in self.world.buildings.values():
+            kind = building.type
+            if building.id in self.production or not (kind.recipes or kind.crafts_fellas):
+                continue
+            recipes = [Recipe.from_json(data) for data in kind.recipes]
+            if kind.crafts_fellas:
+                recipes += [Recipe(t.craft, {}, self.rules.craft_seconds, fella=t.id)
+                            for t in self.fella_types.values()]
+            self.production[building.id] = Production(recipes, None if recipes[0].fella else 0)
+
+    @property
+    def fella_limit(self) -> int:
+        return self.rules.limit + sum(b.type.beds for b in self.world.buildings.values())
+
+    def why_not_choose(self, building_id: str, index: int | None) -> str:
+        """Whether a building may switch to this recipe. None pauses it."""
+        production = self.production[building_id]
+        recipe = None if index is None else production.recipes[index]
+        if recipe is None or recipe.fella is None:
+            return ""
+        coming = sum(bool(p.running and p.running.fella)
+                     + bool(p is not production and p.recipe and p.recipe.fella)
+                     for p in self.production.values())
+        if len(self.fellas) + coming >= self.fella_limit:
+            return "No free bed. Build a cottage"
+        # Parts come from a workshop, so waiting for them could block the only one.
+        for item_id, n in recipe.inputs.items():
+            if not self.economy.items[item_id].price:
+                have = self.economy.storage[item_id] + production.inputs[item_id]
+                if have < n:
+                    return f"First make {n} {self.economy.items[item_id].name} ({have} so far)"
+        return ""
+
+    def choose_recipe(self, building_id: str, index: int | None) -> bool:
+        if self.why_not_choose(building_id, index):
+            return False
+        self.production[building_id].choose(index)
+        return True
+
+    def production_status(self, building_id: str) -> str:
+        """One line for the UI about what a building is doing."""
+        production, items = self.production[building_id], self.economy.items
+        if production.running:
+            made = production.running
+            what = (self.fella_types[made.fella].name if made.fella
+                    else items[next(iter(made.outputs))].name)
+            return f"Making {what}, {production.share_done:.0%}"
+        if production.recipe is None:
+            return "Paused"
+        if production.enough:
+            return "Enough in stock"
+        missing = production.missing()
+        if missing:
+            return "Needs " + ", ".join(f"{n} {items[i].name}" for i, n in missing.items())
+        return "Full, waiting for pickup" if production.output.total >= OUTPUT_LIMIT else "Starting"
+
+    def _produce(self) -> None:
+        for building_id, production in list(self.production.items()):
+            done = production.tick()
+            if done is None:
+                continue
+            if done.fella:
+                self._spawn(done.fella, building_id)
+            else:
+                self.progress.add("products_made", sum(done.outputs.values()))
+
+    def _spawn(self, type_id: str, building_id: str) -> Fella:
+        """A finished fella steps out next to the workshop."""
+        cells = self.world.access_cells(self.world.buildings[building_id])
+        used = {fella.name for fella in self.fellas}
+        name = next((n for n in self.rules.names if n not in used), None)
+        name = name or f"Fella {len(self.fellas) + 1}"
+        return self.add_fella(name, cells[0] if cells else self.fellas[0].cell,
+                              self.fella_types[type_id].priority, type_id)
+
+    def scan(self) -> None:
+        """Once a second: refresh jobs, sprinklers and what may be sold."""
+        self._sync_production()
+        items, storage = self.economy.items, self.economy.storage
+        for production in self.production.values():
+            made = production.recipe.outputs if production.recipe else {}
+            production.enough = bool(made) and all(
+                not items[i].price and storage[i] >= KEEP_LIMIT for i in made)
+        self.economy.reserved = reserved_items(self.production.values())
+        for building in self.world.buildings.values():
+            aura = building.type.aura
+            if aura and aura["kind"] == "water":
+                for x, y in building.around(aura["radius"]):
+                    self.world.water(x, y)
+        self.board.scan()
 
     def _why_not_pay(self, price: int) -> str:
         return "" if price <= self.economy.gold else f"Costs {price} gold"
 
     def tick(self) -> None:
         if self.ticks % TICK_RATE == 0:
-            self.board.scan()
+            self.scan()
         self.ticks += 1
         self.world.tick()
+        self._produce()
         for fella in self.fellas:
             if fella.tick(self.board, self.paths):
-                self._do(fella)
-                fella.finish_task(self.board)
+                if fella.task.type is TaskType.FEED and not fella.fetched:
+                    self._fetch(fella)
+                else:
+                    self._do(fella)
+                    fella.finish_task(self.board)
         self.economy.tick([b for b in self.world.buildings.values() if b.type.sells])
         self.progress.set("gold_earned", self.economy.earned)
+
+    def _fetch(self, fella: Fella) -> None:
+        """FEED, first half: take what the building misses out of storage."""
+        for item_id, n in self.board.production_at(*fella.task.cell).missing().items():
+            taken = self.economy.storage.take(item_id, min(n, fella.free_hands))
+            fella.carrying.add(item_id, taken)
+        fella.bring_ingredients()
 
     def _do(self, fella: Fella) -> None:
         task, world = fella.task, self.world
@@ -202,6 +320,10 @@ class Simulation:
             self.harvested[crop_id] += 1
             self.progress.add("harvested")
             fella.carrying.add(crop_id)
+        elif task.type is TaskType.FEED:
+            self.board.production_at(*task.cell).load(fella.carrying)
+        elif task.type is TaskType.COLLECT:
+            self.board.production_at(*task.cell).output.move_to(fella.carrying, fella.free_hands)
         elif task.deliver:
             fella.carrying.move_to(self.economy.storage)
         elif task.type is TaskType.CARRY:

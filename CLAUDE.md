@@ -44,4 +44,11 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   Goals menu: game/ui/goals_menu.py. Land reveal: WorldView.update.
   After changing numbers in data/, run tools/balance_report.py. Robot player with 2 fellas
   unlocks wheat, tomato, berry, pumpkin at about minutes 2, 7, 18 and 34.
-- Next: Phase 9, only when the user asks.
+- Phase 9 done. production.py (Recipe, Production); Simulation.production holds one per building
+  with recipes, kept in sync by scan(). Jobs FEED (fetch from storage, then deliver; fella.fetched)
+  and COLLECT. Items without a price (fella_part) are never sold and only made up to KEEP_LIMIT;
+  economy.reserved keeps ingredients from being sold. aura = sprinkler, beds = cottage.
+  data/fella_types.json: hats (HATS in gen_stacks.py), bonuses and craft costs; workshops offer
+  all of them (crafts_fellas). Click a production building for game/ui/make_menu.py.
+  App warns in a toast when a tick takes over half its time budget (F3 shows tick ms).
+- Next: Phase 10, only when the user asks.

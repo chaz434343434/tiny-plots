@@ -8,7 +8,7 @@ os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 
 import pygame
 
-from game.core.clock import NS_PER_SECOND, FixedClock
+from game.core.clock import NS_PER_SECOND, TICK_RATE, FixedClock
 from game.core.sim import Simulation
 from game.render.camera import PAN_SPEED, Camera
 from game.render.fella_view import FellaView
@@ -22,6 +22,8 @@ from game.ui.tools import Tool
 
 TITLE = "Tiny Plots"
 WINDOW_SIZE = (1280, 720)
+SLOW_TICK_MS = 0.5 * 1000 / TICK_RATE     # half the time there is for one tick
+WARN_EVERY = 60 * TICK_RATE
 MAX_FPS = 120  # rendering cap; logic speed does not depend on it
 
 ZOOM_KEYS = {pygame.K_EQUALS: 1, pygame.K_PLUS: 1, pygame.K_KP_PLUS: 1,
@@ -54,7 +56,7 @@ class App:
         self.clock = FixedClock()
         self.sim = Simulation()
         items = load_item_sprites(self.sim.economy.items)
-        self.view = WorldView(self.sim.world, items)
+        self.view = WorldView(self.sim.world, items, self.sim.production)
         self.fella_view = FellaView(self.sim, items)
         self.ui = GameUi(self.sim, items)
         # A little left of center, so an open menu does not cover the first farm.
@@ -63,6 +65,8 @@ class App:
         self.hovered = None        # the Tile under the mouse, if any
         self.dragging = False      # a tool is being dragged across the world
         self.draw_ms = 0.0
+        self.tick_ms = 0.0         # smoothed time of one logic step
+        self.warn_at = 0           # earliest tick for the next slowness warning
         self.max_fps = max_fps
         self.show_debug = False
         self.running = True
@@ -116,7 +120,7 @@ class App:
         elif self.hovered and self.hovered.planned:
             self.ui.open("Seeds")
         elif self.hovered and self.hovered.occupant:
-            self.ui.open("Build")
+            self.ui.open_building(self.hovered.occupant)
 
     def update_hover(self) -> None:
         """Find the tile under the mouse. A dragged tool acts on each new tile."""
@@ -145,7 +149,12 @@ class App:
 
     def tick(self) -> None:
         """One 20 Hz logic step."""
+        start = time.perf_counter()
         self.sim.tick()
+        self.tick_ms += ((time.perf_counter() - start) * 1000 - self.tick_ms) * 0.02
+        if self.tick_ms > SLOW_TICK_MS and self.sim.ticks >= self.warn_at:
+            self.warn_at = self.sim.ticks + WARN_EVERY
+            self.ui.hud.say(f"{len(self.sim.fellas)} fellas slow this PC down", 5)
 
     def draw(self, alpha: float) -> None:
         """Draw one frame. `alpha` blends moving things between two ticks."""
@@ -168,7 +177,7 @@ class App:
         lines = [f"FPS {self.fps.rate:.0f}",
                  f"Ticks/s {self.tps.rate:.1f}, total {self.clock.total_ticks}",
                  f"Scale {scale}x, zoom {self.camera.zoom}x",
-                 f"Sprites {self.renderer.drawn}, draw {self.draw_ms:.2f} ms",
+                 f"Sprites {self.renderer.drawn}, draw {self.draw_ms:.2f} ms, tick {self.tick_ms:.2f} ms",
                  f"Bake cache {self.cache_rate():.2f}% hits, {StackSprite.misses} baked"]
         for fella in self.sim.fellas[:8]:
             job = f" {fella.task.type.value}" if fella.task else ""

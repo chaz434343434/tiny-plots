@@ -1,10 +1,51 @@
 {
   "crate": {
     "name": "Storage Crate", "size": [1, 1], "cost": 20, "stack": "bld_crate",
-    "stores": true, "sells": null, "recipes": [], "aura": null
+    "text": "Fellas bring items here", "stores": true
   },
   "market_stall": {
     "name": "Market Stall", "size": [2, 1], "cost": 50, "stack": "bld_market_stall",
-    "stores": false, "sells": {"items": 5, "seconds": 10}, "recipes": [], "aura": null
+    "text": "Sells items from storage", "sells": {"items": 5, "seconds": 10}
+  },
+  "sprinkler": {
+    "name": "Sprinkler", "size": [1, 1], "cost": 90, "stack": "bld_sprinkler",
+    "text": "Waters the 8 tiles around it", "aura": {"kind": "water", "radius": 1}
+  },
+  "workshop": {
+    "name": "Workshop", "size": [2, 1], "cost": 120, "stack": "bld_workshop",
+    "text": "Makes parts and new fellas", "crafts_fellas": true,
+    "recipes": [{"in": {"carrot": 8, "wheat": 4}, "out": {"fella_part": 1}, "seconds": 40}]
+  },
+  "cottage": {
+    "name": "Cottage", "size": [2, 1], "cost": 200, "stack": "bld_cottage",
+    "text": "Beds for 3 more fellas", "beds": 3
+  },
+  "mill": {
+    "name": "Mill", "size": [1, 1], "cost": 100, "stack": "bld_mill",
+    "text": "Grinds wheat into flour",
+    "recipes": [{"in": {"wheat": 3}, "out": {"flour": 1}, "seconds": 20}]
+  },
+  "jam_press": {
+    "name": "Jam Press", "size": [1, 1], "cost": 150, "stack": "bld_jam_press",
+    "text": "Turns berries into jam",
+    "recipes": [{"in": {"berry": 3}, "out": {"jam": 1}, "seconds": 30}]
+  },
+  "cellar": {
+    "name": "Cellar", "size": [2, 1], "cost": 300, "stack": "bld_cellar",
+    "text": "Makes pickles or wine",
+    "recipes": [
+      {"in": {"carrot": 4}, "out": {"pickles": 1}, "seconds": 30},
+      {"in": {"berry": 4}, "out": {"wine": 1}, "seconds": 75}
+    ]
+  },
+  "beehive": {
+    "name": "Beehive", "size": [1, 1], "cost": 200, "stack": "bld_beehive",
+    "text": "Makes honey by itself",
+    "recipes": [{"in": {}, "out": {"honey": 1}, "seconds": 60}]
+  },
+  "tree_tap": {
+    "name": "Tree Tap", "size": [1, 1], "cost": 260, "stack": "bld_tree_tap",
+    "text": "Makes syrup by itself",
+    "recipes": [{"in": {}, "out": {"syrup": 1}, "seconds": 75}]
   }
 }

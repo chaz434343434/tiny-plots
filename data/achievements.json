@@ -13,6 +13,8 @@
   "crops_5": {"name": "Seed Collector", "text": "Have 5 kinds of seeds", "counter": "crops_unlocked", "goal": 5},
   "decor_1": {"name": "Home Sweet Plot", "text": "Place a decoration", "counter": "decorations_placed", "goal": 1},
   "decor_15": {"name": "Show Garden", "text": "Place 15 decorations", "counter": "decorations_placed", "goal": 15},
+  "made_1": {"name": "Made Here", "text": "Make a product", "counter": "products_made", "goal": 1},
+  "made_100": {"name": "Little Factory", "text": "Make 100 products", "counter": "products_made", "goal": 100},
   "fellas_3": {"name": "Three's Company", "text": "Have 3 fellas", "counter": "fellas_owned", "goal": 3},
   "fellas_10": {"name": "Tiny Town", "text": "Have 10 fellas", "counter": "fellas_owned", "goal": 10}
 }

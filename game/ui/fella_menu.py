@@ -5,17 +5,19 @@ from game.core.sim import Simulation
 from game.core.tasks import TaskType
 from game.render.palette import WOOD
 from game.ui.art import UiArt
+from game.ui.make_menu import bonus_text
 from game.ui.widgets import Button, Checkbox, Icon, Label, Panel, Row, ScrollList
 
 JOB_NAMES = {TaskType.PLANT: "Plant", TaskType.WATER: "Water", TaskType.WEED: "Pull weeds",
              TaskType.HARVEST: "Harvest", TaskType.CARRY: "Carry", TaskType.FISH: "Fish",
-             TaskType.CRAFT: "Craft"}
+             TaskType.FEED: "Supply", TaskType.COLLECT: "Collect", TaskType.CRAFT: "Craft"}
 PERSON_HEIGHT = 20
 
 
 class FellaMenu(Panel):
     def __init__(self, offset, size, sim: Simulation, art: UiArt, on_close):
-        super().__init__(offset, size, "Fellas", on_close)
+        super().__init__(offset, size,
+                         lambda: f"Fellas, {len(sim.fellas)} of {sim.fella_limit}", on_close)
         self.sim, self.art = sim, art
         self.selected = 0
         width, height = size
@@ -55,9 +57,10 @@ class FellaMenu(Panel):
             return "Delivering" if fella.task.deliver else JOB_NAMES[fella.task.type]
 
         return Row(PERSON_HEIGHT, [
-            Icon((3, 1), (16, 18), self.art.fella), Label((23, 6), fella.name),
+            Icon((3, 1), (16, 18), self.art.fellas[fella.type.hat]), Label((23, 6), fella.name),
             Label((0, 6), doing, WOOD[1], right=self.people.view.width - 5)],
-            lambda: setattr(self, "selected", fella.id), lambda: self.selected == fella.id)
+            lambda: setattr(self, "selected", fella.id), lambda: self.selected == fella.id,
+            tip=f"{fella.type.name}\n{bonus_text(fella.type)}")
 
     def _job(self, kind: TaskType) -> Row:
         fella, right = self.fella, self.jobs.view.width

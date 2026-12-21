@@ -21,7 +21,8 @@ class FellaView:
     def __init__(self, sim: Simulation, item_sprites: dict[str, StackSprite]):
         self.sim = sim
         self.item_sprites = item_sprites
-        self.body = StackSprite.load("fella")
+        self.bodies = {kind.hat: StackSprite.load(f"fella_{kind.hat}")
+                       for kind in sim.fella_types.values()}
         self.icons = {kind: IconSprite.load(f"icon_{kind.value}", ICON_LIFT)
                       for kind in JOBS}
 
@@ -56,7 +57,8 @@ class FellaView:
             lean, lift = round(LEAN * math.sin(step)), round(abs(math.sin(step)))
         elif fella.state is FellaState.WORK:
             lift = int((self.sim.ticks + fella.id * 3) % 8 < 4)
-        renderer.add(self.body, wx, wy, lean=lean, flip=fella.facing < 0, lift=lift)
+        renderer.add(self.bodies[fella.type.hat], wx, wy, lean=lean,
+                     flip=fella.facing < 0, lift=lift)
         carried = [item_id for item_id, n in fella.carrying.items() for _ in range(n)]
         for i, item_id in enumerate(carried):
             renderer.add(self.item_sprites[item_id], wx + lean, wy + 0.01 * (i + 1),

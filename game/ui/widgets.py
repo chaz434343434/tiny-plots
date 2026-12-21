@@ -366,7 +366,7 @@ class Panel(Container):
 
     PAD = 7
 
-    def __init__(self, offset: Pos, size: tuple[int, int], title: str = "",
+    def __init__(self, offset: Pos, size: tuple[int, int], title: Text = "",
                  on_close: Callable[[], object] | None = None):
         super().__init__(offset, size, [])
         self.fixed: list[Widget] = [Label((self.PAD, self.PAD), title)] if title else []

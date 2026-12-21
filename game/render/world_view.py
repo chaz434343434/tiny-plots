@@ -3,7 +3,9 @@
 import math
 import random
 
+from game.core.buildings import Building
 from game.core.economy import Item
+from game.core.production import Production
 from game.core.tile import Tile
 from game.core.world import World
 from game.render.camera import Camera
@@ -29,8 +31,10 @@ def load_item_sprites(items: dict[str, Item]) -> dict[str, StackSprite]:
 
 
 class WorldView:
-    def __init__(self, world: World, item_sprites: dict[str, StackSprite] | None = None):
+    def __init__(self, world: World, item_sprites: dict[str, StackSprite] | None = None,
+                 production: dict[str, Production] | None = None):
         self.world = world
+        self.production = {} if production is None else production    # by building id
         self.item_sprites = item_sprites or {}
         self.buildings = {kind.id: StackSprite.load(kind.stack)
                           for kind in world.building_types.values()}
@@ -81,6 +85,15 @@ class WorldView:
             if tile.owned and not self.known_owned[index]:
                 self.known_owned[index] = True
                 self.reveals[index] = 0.0
+
+    def _queue_goods(self, renderer: Renderer, building: Building) -> None:
+        """Finished goods waiting to be collected stand in front of the building."""
+        w, h = building.type.size
+        goods = [item_id for item_id, n in self.production[building.id].output.items()
+                 for _ in range(n)]
+        for i, item_id in enumerate(goods[:3 * w]):
+            renderer.add(self.item_sprites[item_id], building.x * TILE + 3 + i * 5,
+                         (building.y + h) * TILE - 2)
 
     @property
     def bounds(self) -> tuple[int, int]:
@@ -135,6 +148,8 @@ class WorldView:
             w, h = building.type.size
             renderer.add(self.buildings[building.type.id],
                          (building.x + w / 2) * TILE, (building.y + h / 2) * TILE)
+            if building.id in self.production:
+                self._queue_goods(renderer, building)
         for (tx, ty), pile in world.piles.items():
             goods = [item_id for item_id, n in pile.items() for _ in range(n)]
             for item_id, (dx, dy, lift) in zip(goods, PILE_SPOTS):

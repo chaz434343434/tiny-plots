@@ -85,6 +85,7 @@ class Economy:
         self.storage = Inventory()
         self.sold: Counter[str] = Counter()
         self.auto_sell = True
+        self.reserved: Counter[str] = Counter()    # kept back for buildings, set by the sim
         self._timers: dict[str, int] = {}    # stall id -> ticks since its last sale
 
     def spend(self, amount: int) -> bool:
@@ -103,8 +104,14 @@ class Economy:
         self.earned += gold
         return gold
 
+    def for_sale(self) -> dict[str, int]:
+        """Stock that may be sold: has a price, and no building needs it."""
+        stock = {item_id: n - self.reserved[item_id] for item_id, n in self.storage.items()
+                 if self.items[item_id].price > 0}
+        return {item_id: n for item_id, n in stock.items() if n > 0}
+
     def sell_all(self) -> int:
-        return sum(self.sell(item_id, n) for item_id, n in self.storage.items())
+        return sum(self.sell(item_id, n) for item_id, n in self.for_sale().items())
 
     def tick(self, stalls) -> None:
         """Let every market stall sell a few items when its timer is up."""
@@ -120,7 +127,7 @@ class Economy:
     def _sell_some(self, n: int) -> None:
         """Sell n items one by one, always from the biggest pile."""
         for _ in range(n):
-            stock = self.storage.items()
+            stock = self.for_sale()
             if not stock:
                 return
-            self.sell(max(stock, key=lambda entry: entry[1])[0])
+            self.sell(max(stock, key=stock.get))

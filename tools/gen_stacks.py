@@ -78,7 +78,12 @@ def make_tree():
     return slices
 
 
-def make_fella():
+HATS = {"straw": (STRAW[2], STRAW[1], STRAW[0]), "leaf": (LEAF[2], LEAF[1], LEAF[0]),
+        "red": (RED, CLAY[0], WOOD[0]), "blue": (BLUE[2], BLUE[1], BLUE[0]),
+        "chef": (CREAM, SKIN[2], CLAY[1])}
+
+
+def make_fella(hat_name: str = "straw"):
     body = [disc(2.6, WOOD[0], WOOD[0])]                       # boots
     body += [disc(3.2, BLUE[1], BLUE[0])]                      # overalls
     body += [disc(3.6, BLUE[1], BLUE[1]) for _ in range(2)]
@@ -89,9 +94,17 @@ def make_fella():
     for img in head[0:2]:                                      # eyes, two slices tall
         for x in (7, 10):                                     # looking right
             img.putpixel((x, 11), INK)
-    hat = [disc(5.6, STRAW[2], STRAW[1]),                      # brim
-           disc(3.6, STRAW[0], STRAW[0]),                      # band
-           disc(3.2, STRAW[2], STRAW[1])]                      # crown
+    top, side, band = HATS[hat_name]
+    if hat_name == "chef":                                     # tall, no brim
+        hat = [disc(4.0, band, band), disc(3.6, side, side), disc(4.6, top, side),
+               disc(4.6, top, side)]
+    elif hat_name == "blue":                                   # cap with a peak in front
+        hat = [disc(4.4, top, band), disc(4.2, top, side), disc(3.0, top, side)]
+        for x in range(8, 15):
+            for y in range(9, 13):
+                hat[0].putpixel((x, y), band)
+    else:
+        hat = [disc(5.6, top, side), disc(3.6, band, band), disc(3.2, top, side)]
     return body + head + hat
 
 
@@ -167,7 +180,7 @@ class Voxels:
                 return (x - cx) ** 2 + (y - cy) ** 2 <= r2
 
             for y in range(SIZE):
-                for x in range(SIZE):
+                for x in range(self.width):
                     if inside(x, y):
                         rim = not all(inside(x + a, y + b)
                                       for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
@@ -352,9 +365,10 @@ def item_pumpkin(v) -> None:
 
 
 def item_flour(v) -> None:
-    v.blob(7.5, 7.5, 3.4, 0, 6, lambda level, rim: CREAM if level > 0.35 else SKIN[2])
-    v.block(6, 7, 6, 4, 2, 1, STRAW[0])
-    v.block(5, 7, 7, 6, 2, 1, CREAM)
+    v.blob(7.5, 7.5, 3.4, 0, 6, lambda level, rim: SKIN[0] if rim else SKIN[1])
+    v.block(6, 10, 2, 4, 1, 2, CREAM)                          # label
+    v.block(6, 7, 6, 4, 2, 1, WOOD[1])
+    v.block(5, 7, 7, 6, 2, 1, SKIN[1])
 
 
 def item_jam(v) -> None:
@@ -363,8 +377,30 @@ def item_jam(v) -> None:
     v.block(5, 6, 5, 6, 4, 2, CLAY[1])                         # lid
 
 
+def jar(v, color, lid) -> None:
+    v.block(5, 6, 0, 6, 4, 5, color)
+    v.block(6, 9, 1, 1, 1, 3, CREAM)                           # shine
+    v.block(5, 6, 5, 6, 4, 2, lid)
+
+
+def item_wine(v) -> None:
+    v.block(6, 6, 0, 4, 4, 5, PLUM[0])
+    v.block(6, 9, 2, 4, 1, 2, CREAM)
+    v.block(7, 7, 5, 2, 2, 3, PLUM[1])
+    v.block(7, 7, 8, 2, 2, 1, STRAW[1])
+
+
+def item_fella_part(v) -> None:
+    v.block(5, 6, 0, 6, 4, 4, BLUE[1])                         # tiny overalls and a head
+    v.block(6, 6, 4, 4, 4, 3, SKIN[2])
+    v.block(5, 5, 7, 6, 6, 1, STRAW[1])
+
+
 ITEM_ART = {"carrot": item_carrot, "wheat": item_wheat, "tomato": item_tomato,
-            "berry": item_berry, "pumpkin": item_pumpkin, "flour": item_flour, "jam": item_jam}
+            "berry": item_berry, "pumpkin": item_pumpkin, "flour": item_flour, "jam": item_jam,
+            "pickles": lambda v: jar(v, LEAF[2], WOOD[2]), "honey": lambda v: jar(v, STRAW[1], WOOD[1]),
+            "syrup": lambda v: jar(v, CLAY[0], CREAM), "wine": item_wine,
+            "fella_part": item_fella_part}
 
 
 def item_plain(v) -> None:
@@ -459,7 +495,115 @@ def deco_lantern(v) -> None:
     v.block(6, 6, 17, 4, 4, 1, WOOD[1])
 
 
-BUILDING_ART = {"crate": bld_crate, "market_stall": bld_market_stall, "hedge": deco_hedge,
+def bld_sprinkler(v) -> None:
+    v.block(5, 5, 0, 6, 6, 1, BLUE[0])
+    v.block(7, 7, 1, 2, 2, 7, BLUE[1])
+    v.block(3, 7, 8, 10, 2, 1, BLUE[1])
+    v.block(7, 3, 8, 2, 10, 1, BLUE[1])
+    v.block(7, 7, 9, 2, 2, 2, CREAM)
+    for x, y in ((3, 7), (12, 7), (7, 3), (7, 12)):
+        v.block(x, y, 9, 1, 1, 1, BLUE[2])
+
+
+def house(v, wall, roof, height=9) -> None:
+    """Walls with a door, windows and a roof that slopes to the front and back."""
+    w = v.width
+    v.block(2, 3, 0, w - 4, 11, height, wall)
+    v.block(2, 13, 0, w - 4, 1, 1, WOOD[0])
+    for x in (2, w - 3):
+        v.block(x, 13, 0, 1, 1, height, WOOD[0])
+    for z in range(6):
+        for y in range(1 + z, 15 - z):
+            edge = y in (1 + z, 14 - z)
+            for x in range(1, w - 1):
+                v.put(x, y, height + z, roof[0] if edge and x % 4 == 0 else roof[1])
+
+
+def bld_workshop(v) -> None:
+    house(v, WOOD[2], (BLUE[0], BLUE[1]))
+    v.block(5, 13, 0, 7, 1, 8, WOOD[0])                        # wide open door
+    v.block(6, 13, 1, 5, 1, 6, INK)
+    v.block(17, 13, 3, 9, 1, 4, WOOD[0])                       # tool board
+    v.block(19, 13, 4, 1, 1, 2, CREAM)
+    v.block(22, 13, 4, 2, 1, 2, STRAW[2])
+
+
+def bld_cottage(v) -> None:
+    house(v, CREAM, (CLAY[0], CLAY[1]))
+    v.block(13, 13, 0, 6, 1, 7, WOOD[1])
+    v.put(17, 13, 3, STRAW[2])
+    for x in (5, 22):
+        v.block(x, 13, 3, 5, 1, 4, WOOD[0])
+        v.block(x + 1, 13, 4, 3, 1, 2, BLUE[2])
+    v.block(24, 5, 12, 4, 4, 6, CLAY[0])                       # chimney
+
+
+def bld_mill(v) -> None:
+    v.blob(7.5, 7, 6, 0, 3, lambda level, rim: SKIN[2])
+    v.block(3, 3, 0, 10, 9, 13, CREAM)
+    v.block(3, 11, 0, 10, 1, 1, WOOD[1])
+    v.block(6, 11, 0, 4, 1, 5, WOOD[0])
+    for z in range(5):
+        v.block(3 + z, 3 + z // 2, 13 + z, 10 - 2 * z, 9 - z, 1, CLAY[1 - z % 2])
+    for i in range(-6, 7):                                     # sails, as a cross in front
+        v.put(7 + i, 13, 11 + i, WOOD[1])
+        v.put(7 + i, 13, 11 - i, WOOD[1])
+        if abs(i) > 2:
+            v.put(8 + i, 13, 11 + i, CREAM)
+            v.put(8 + i, 13, 11 - i, CREAM)
+    v.block(7, 13, 11, 1, 2, 1, STRAW[2])
+
+
+def bld_jam_press(v) -> None:
+    v.block(2, 3, 0, 12, 10, 2, WOOD[0])
+    v.block(3, 4, 2, 10, 8, 5, WOOD[2])                        # tub
+    v.block(4, 5, 6, 8, 6, 1, PLUM[1])
+    v.block(3, 11, 4, 10, 1, 1, WOOD[0])
+    for x in (2, 13):
+        v.block(x, 7, 2, 1, 2, 13, WOOD[1])
+    v.block(2, 7, 14, 12, 2, 2, WOOD[1])
+    v.block(7, 7, 9, 2, 2, 8, BLUE[1])                         # screw and plate
+    v.block(5, 6, 8, 6, 4, 1, WOOD[1])
+
+
+def bld_cellar(v) -> None:
+    for z in range(8):                                         # grassy mound
+        for y in range(1 + z // 2, 14):
+            for x in range(1 + z, 31 - z):
+                v.put(x, y, z, LEAF[1] if z < 6 else LEAF[2])
+    v.block(9, 13, 0, 14, 1, 8, SKIN[1])                       # stone front
+    v.block(12, 13, 0, 8, 1, 7, WOOD[0])
+    v.block(13, 13, 0, 6, 1, 6, WOOD[1])
+    v.block(16, 13, 0, 1, 1, 6, WOOD[0])
+    for x in (4, 26):                                          # barrels
+        v.blob(x, 12, 2.6, 0, 5, lambda level, rim: WOOD[2])
+
+
+def bld_beehive(v) -> None:
+    for x in (4, 11):
+        v.block(x, 5, 0, 1, 6, 2, WOOD[0])
+    for z in range(2, 11):
+        inset = 0 if z < 7 else z - 6
+        v.block(3 + inset, 4 + inset // 2, z, 10 - 2 * inset, 8 - inset, 1,
+                STRAW[1] if z % 2 else STRAW[2])
+    v.block(7, 11, 4, 2, 1, 2, INK)
+    for x, y, z in ((2, 12, 9), (13, 10, 11), (10, 13, 7)):    # bees
+        v.put(x, y, z, INK)
+        v.put(x + 1, y, z, STRAW[2])
+
+
+def bld_tree_tap(v) -> None:
+    v.blob(7.5, 7, 2.6, 0, 12, lambda level, rim: WOOD[1])
+    v.blob(7.5, 7, 6.8, 11, 11, leafy(random.Random("tap")))
+    v.block(7, 10, 6, 2, 2, 1, BLUE[1])                        # spout and bucket
+    v.block(5, 10, 0, 6, 4, 4, BLUE[1])
+    v.block(6, 11, 3, 4, 2, 1, CLAY[0])
+
+
+BUILDING_ART = {"sprinkler": bld_sprinkler, "workshop": bld_workshop, "cottage": bld_cottage,
+                "mill": bld_mill, "jam_press": bld_jam_press, "cellar": bld_cellar,
+                "beehive": bld_beehive, "tree_tap": bld_tree_tap,
+                "crate": bld_crate, "market_stall": bld_market_stall, "hedge": deco_hedge,
                 "flowerbed": deco_flowerbed, "lantern": deco_lantern}
 
 
@@ -475,7 +619,8 @@ def make_building(kind):
 
 
 STACKS = {
-    "cube": make_cube, "tree": make_tree, "fella": make_fella, "plot": make_plot,
+    "cube": make_cube, "tree": make_tree, "fella": make_fella,
+    **{f"fella_{hat}": (lambda h=hat: make_fella(h)) for hat in HATS}, "plot": make_plot,
     **{f"grass_{i}": (lambda i=i: make_grass(i)) for i in range(4)},
     "tuft_a": lambda: make_tuft([(6, 8, 2), (8, 8, 3), (9, 9, 2)]),
     "tuft_b": lambda: make_tuft([(7, 8, 2), (9, 8, 1)]),
@@ -499,6 +644,8 @@ ICONS = {
     "icon_weed": ("CrCCCrC", "CCrCrCC", "CgCrCgC", "CCrgrCC", "CrCgCrC", "CCCgCCC", "CCCCCCC"),
     "icon_harvest": ("CCGCGCC", "CCCGCCC", "CooCooC", "CoooooC", "CyyyyyC", "CwywywC", "CCwwwCC"),
     "icon_carry": ("CCCCCCC", "wwwwwww", "wyyyyyw", "wwwwwww", "wyyyyyw", "wwwwwww", "CCCCCCC"),
+    "icon_feed": ("CCCgCCC", "CCCgCCC", "CgggggC", "CCgggCC", "wCCgCCw", "wCCCCCw", "wwwwwww"),
+    "icon_collect": ("CCCgCCC", "CCgggCC", "CgggggC", "CCCgCCC", "wCCgCCw", "wCCCCCw", "wwwwwww"),
 }
 COIN = ("..yyyyy..", ".yYYYYYy.", "yYYyyyYYz", "yYyYYYyYz", "yYyYYYyYz", "yYyYYYyYz", "yYYyyyYYz",
         ".yYYYYYz.", "..zzzzz..")

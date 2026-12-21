@@ -9,9 +9,11 @@ from pathlib import Path
 from game.core.clock import TICK_RATE
 from game.core.economy import Inventory
 from game.core.pathfind import Pathfinder
-from game.core.tasks import Task, TaskBoard, TaskType
+from game.core.tasks import JOBS, Task, TaskBoard, TaskType
 
-FELLAS_FILE = Path(__file__).resolve().parents[2] / "data" / "fellas.json"
+DATA = Path(__file__).resolve().parents[2] / "data"
+FELLAS_FILE = DATA / "fellas.json"
+TYPES_FILE = DATA / "fella_types.json"
 REST_TICKS = TICK_RATE // 2    # pause before looking again when there is no work
 
 
@@ -32,20 +34,50 @@ class FellaRules:
     speed_per_level: float
     max_level: int
     carry_limit: int
+    limit: int                     # most fellas without any cottage
+    craft_seconds: float
+    names: tuple[str, ...]
     starters: tuple[tuple[str, tuple[TaskType, ...]], ...]
 
 
 def load_fella_rules(path: Path = FELLAS_FILE) -> FellaRules:
     data = json.loads(path.read_text(encoding="utf-8"))
     data["work_seconds"] = {TaskType(k): v for k, v in data["work_seconds"].items()}
+    data["names"] = tuple(data["names"])
     data["starters"] = tuple((s["name"], tuple(map(TaskType, s["priority"])))
                              for s in data["starters"])
     return FellaRules(**data)
 
 
+@dataclass(frozen=True)
+class FellaType:
+    id: str
+    name: str
+    hat: str
+    speed: float                   # walking speed factor
+    task_bonus: dict[TaskType, float]
+    craft: dict[str, int]          # items a workshop needs to make one
+
+    @property
+    def priority(self) -> tuple[TaskType, ...]:
+        """Default job order: what they are best at first."""
+        return tuple(sorted(JOBS, key=lambda kind: -self.task_bonus.get(kind, 1.0)))
+
+
+def load_fella_types(path: Path = TYPES_FILE) -> dict[str, FellaType]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {type_id: FellaType(**(fields | {
+        "id": type_id, "task_bonus": {TaskType(k): v for k, v in fields["task_bonus"].items()}}))
+        for type_id, fields in data.items()}
+
+
+PLAIN = FellaType("farmhand", "Farmhand", "straw", 1.0, {}, {})    # no bonuses
+
+
 class Fella:
     def __init__(self, fella_id: int, name: str, cell: tuple[int, int], rules: FellaRules,
-                 priority: tuple[TaskType, ...]):
+                 priority: tuple[TaskType, ...], kind: FellaType = PLAIN):
+        self.type = kind
         self.id, self.name, self.rules = fella_id, name, rules
         self.priority = list(priority)         # most important first; the player can reorder it
         self.enabled = set(priority)
@@ -63,6 +95,7 @@ class Fella:
         self.task: Task | None = None
         self.path: list[tuple[int, int]] = []
         self.path_version = -1
+        self.fetched = False                   # FEED: ingredients are in hand, now deliver
         self.work_left = 0.0                   # in ticks at normal speed
         self.rest = 0
         self.unreachable: set[Task] = set()    # skipped until the map changes
@@ -100,14 +133,17 @@ class Fella:
         self.enabled ^= {kind}
 
     def work_speed(self, kind: TaskType) -> float:
-        return 1 + self.rules.speed_per_level * self.level(kind)
+        """How fast this fella does a job, compared to a beginner."""
+        return ((1 + self.rules.speed_per_level * self.level(kind))
+                * self.type.task_bonus.get(kind, 1.0))
 
     # Thinking and moving
 
     def tick(self, board: TaskBoard, paths: Pathfinder) -> Task | None:
         """Advance one step. Returns a job on the tick its work is finished."""
         self.last_x, self.last_y = self.x, self.y
-        if self.task and (self.task.type not in self.enabled or not board.is_valid(self.task)):
+        if self.task and (self.task.type not in self.enabled or not board.is_valid(
+                self.task, self.carrying if self.fetched else None)):
             self.drop_task(board)
 
         if self.state is FellaState.IDLE:
@@ -133,13 +169,18 @@ class Fella:
     def drop_task(self, board: TaskBoard) -> None:
         if self.task:
             board.release(self.task, self.id)
-        self.task, self.path = None, []
+        self.task, self.path, self.fetched = None, [], False
         self.state, self.rest = FellaState.IDLE, 0
 
     def finish_task(self, board: TaskBoard) -> None:
         self.xp[self.task.type] += 1
         board.complete(self.task, self.id)
-        self.task = None
+        self.task, self.fetched = None, False
+
+    def bring_ingredients(self) -> None:
+        """FEED, second half: walk from storage to the building."""
+        self.fetched = True
+        self.state = FellaState.PATHFIND
 
     def _choose(self, board: TaskBoard, paths: Pathfinder) -> None:
         """Take the nearest open job of the most important kind that has any."""
@@ -148,7 +189,8 @@ class Fella:
             self.unreachable_version = paths.world.walk_version
         if self.carrying.total:
             # Fill up on more goods first, then bring everything to storage.
-            kinds = {TaskType.HARVEST, TaskType.CARRY} if self.free_hands > 0 else set()
+            gathering = {TaskType.HARVEST, TaskType.CARRY, TaskType.COLLECT}
+            kinds = gathering if self.free_hands > 0 else set()
         else:
             kinds = self.enabled
         if self._claim_nearest(board, kinds & self.enabled):
@@ -194,7 +236,10 @@ class Fella:
 
     def _route(self, paths: Pathfinder) -> list[tuple[int, int]] | None:
         world, task = paths.world, self.task
-        if task.deliver:
+        if task.type is TaskType.FEED and not self.fetched:
+            cells = [cell for s in world.storages() for cell in world.access_cells(s)]
+            return paths.path(self.cell, *cells)
+        if task.deliver or task.type in (TaskType.FEED, TaskType.COLLECT):
             return paths.path(self.cell, *world.access_cells(world.building_at(*task.cell)))
         if task.type is TaskType.CARRY and not any(
                 paths.path(task.cell, *world.access_cells(s)) is not None
@@ -218,7 +263,7 @@ class Fella:
         if self.path_version != paths.world.walk_version:
             self.state = FellaState.PATHFIND
             return
-        budget = self.rules.walk_tiles_per_second / TICK_RATE
+        budget = self.rules.walk_tiles_per_second * self.type.speed / TICK_RATE
         while self.path and budget > 0:
             tx, ty = self.path[0]
             dx, dy = tx - self.x, ty - self.y

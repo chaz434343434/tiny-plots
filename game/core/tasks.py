@@ -4,6 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 
+from game.core.economy import Inventory
+from game.core.production import Production
 from game.core.world import World
 
 
@@ -13,12 +15,14 @@ class TaskType(Enum):
     WEED = "weed"
     HARVEST = "harvest"
     CARRY = "carry"
+    FEED = "feed"              # bring ingredients from storage to a building
+    COLLECT = "collect"        # take finished goods out of a building
     FISH = "fish"              # later
-    CRAFT = "craft"            # Phase 9
+    CRAFT = "craft"            # unused: workshops craft by themselves once fed
 
 
 FARM_TASKS = (TaskType.PLANT, TaskType.WATER, TaskType.WEED, TaskType.HARVEST)
-JOBS = (*FARM_TASKS, TaskType.CARRY)               # everything fellas can do so far
+JOBS = (*FARM_TASKS, TaskType.CARRY, TaskType.FEED, TaskType.COLLECT)    # everything fellas can do so far
 
 
 @dataclass(frozen=True)
@@ -39,14 +43,31 @@ class Task:
 class TaskBoard:
     """Open jobs. A claim covers the whole tile, so two fellas never share one."""
 
-    def __init__(self, world: World, can_afford_seed: Callable[[str], bool] = lambda crop_id: True):
+    def __init__(self, world: World, can_afford_seed: Callable[[str], bool] = lambda crop_id: True,
+                 production: dict[str, Production] | None = None,
+                 storage: Inventory | None = None):
         self.world = world
+        self.production = {} if production is None else production    # by building id
+        self.storage = Inventory() if storage is None else storage
         self.can_afford_seed = can_afford_seed
         self.tasks: dict[Task, None] = {}                  # an ordered set
         self.claims: dict[tuple[int, int], tuple[Task, int]] = {}    # cell -> (task, fella id)
 
-    def is_valid(self, task: Task) -> bool:
-        """Whether the tile still needs this job."""
+    def production_at(self, x: int, y: int) -> Production | None:
+        building = self.world.building_at(x, y)
+        return self.production.get(building.id) if building else None
+
+    def is_valid(self, task: Task, carried: Inventory | None = None) -> bool:
+        """Whether this job still makes sense. `carried` is what a fella on a FEED job
+        already picked up; without it, the ingredients must be in storage."""
+        if task.type in (TaskType.FEED, TaskType.COLLECT):
+            production = self.production_at(task.x, task.y)
+            if production is None:
+                return False
+            if task.type is TaskType.COLLECT:
+                return production.output.total > 0
+            source = carried if carried is not None and carried.total else self.storage
+            return any(source[item_id] for item_id in production.missing())
         tile = self.world.get(task.x, task.y)
         if tile is None:
             return False
@@ -73,6 +94,11 @@ class TaskBoard:
         """Rebuild the list from what the plots and piles need right now."""
         found = [Task(kind, x, y) for x, y in self.world.plots for kind in FARM_TASKS]
         found += [Task(TaskType.CARRY, x, y) for x, y in self.world.piles]
+        for building_id in self.production:
+            building = self.world.buildings.get(building_id)
+            if building:
+                found += [Task(TaskType.FEED, building.x, building.y),
+                          Task(TaskType.COLLECT, building.x, building.y)]
         self.tasks = {task: None for task in found if self.is_valid(task)}
 
     def open_tasks(self) -> list[Task]:

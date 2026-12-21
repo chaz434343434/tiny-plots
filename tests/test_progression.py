@@ -46,6 +46,7 @@ def test_every_counter_has_a_goal_and_moves_in_a_real_game():
     sim.buy_land(16, 18)
     sim.build("lantern", 22, 22)
     sim.build("crate", 21, 22)                  # not a decoration
+    sim.build("beehive", 17, 22)
     for i in range(6):
         sim.world.set_plot(17 + i, 19, "carrot")
     for _ in range(20 * 60 * 6):
@@ -55,6 +56,7 @@ def test_every_counter_has_a_goal_and_moves_in_a_real_game():
         == (2, 1, 1, 2)
     assert c["harvested"] == sum(sim.harvested.values()) > 0
     assert c["gold_earned"] == sim.economy.earned > 0 and c["weeds_pulled"] > 0
+    assert c["products_made"] > 0
     assert {"first_harvest", "land_1", "decor_1"} <= set(sim.progress.done)
 
 

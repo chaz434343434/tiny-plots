@@ -9,7 +9,7 @@ ACHIEVEMENTS_FILE = Path(__file__).resolve().parents[2] / "data" / "achievements
 
 # Everything data/achievements.json may use as a counter.
 COUNTERS = ("harvested", "weeds_pulled", "gold_earned", "land_bought", "crops_unlocked",
-            "decorations_placed", "fellas_owned")
+            "decorations_placed", "fellas_owned", "products_made")
 
 
 @dataclass(frozen=True)

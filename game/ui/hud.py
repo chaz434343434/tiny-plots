@@ -25,8 +25,8 @@ class Hud(Container):
         self.toasts: list[list] = []           # [text, seconds left]
         left, bottom = INTERNAL_SIZE[0] - MARGIN - WIDTH, INTERNAL_SIZE[1] - MARGIN
         self.sell_button = Button((left, bottom - 32), (WIDTH, 15), "Sell all", sim.sell_all,
-                                  lambda: sim.can_sell and economy.storage.total > 0,
-                                  tip="Sell everything in storage")
+                                  lambda: sim.can_sell and bool(economy.for_sale()),
+                                  tip="Sell everything your\nbuildings do not need")
         self.auto_button = Button((left, bottom - 15), (WIDTH, 15),
                                   lambda: f"Auto-sell {'on' if economy.auto_sell else 'off'}",
                                   self._toggle_auto, active=lambda: economy.auto_sell,
@@ -51,7 +51,8 @@ class Hud(Container):
         for i, item_id in enumerate(kinds, start=1):
             item = economy.items[item_id]
             rows += [Icon((6, 4 + i * ROW), (WIDTH - 12, ROW), self._left(self.art.items[item_id]),
-                          tip=f"{item.name}: sells for {item.price} gold"),
+                          tip=f"{item.name}: " + (
+                              f"sells for {item.price} gold" if item.price else "makes new fellas")),
                      Label((0, 7 + i * ROW), lambda k=item_id: f"{economy.storage[k]}", INK,
                            right=WIDTH - 8)]
         self.panel.set_children(rows)

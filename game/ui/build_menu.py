@@ -19,7 +19,7 @@ def building_row(kind, sim: Simulation, tools: WorldTools, art: UiArt) -> Row:
               lambda: WOOD[1] if kind.cost <= sim.economy.gold else CLAY[0])],
         lambda: tools.pick(Tool.BUILD, kind.id),
         lambda: (tools.tool, tools.choice) == (Tool.BUILD, kind.id),
-        f"{w}x{h} tiles" + (", just for looks" if kind.decoration else ""))
+        f"{w}x{h} tiles\n" + ("Just for looks" if kind.decoration else kind.text))
 
 
 class BuildMenu(Panel):

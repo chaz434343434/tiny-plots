@@ -12,5 +12,6 @@ class UiArt:
         self.buildings = {kind.id: StackSprite.load(kind.stack).bake()[0]
                           for kind in sim.world.building_types.values()}
         self.land = StackSprite.load("grass_1").bake()[0]
-        self.fella = StackSprite.load("fella").bake()[0]
+        self.fellas = {kind.hat: StackSprite.load(f"fella_{kind.hat}").bake()[0]
+                       for kind in sim.fella_types.values()}
         self.coin = pygame.image.load(ASSETS / "ui" / "coin.png")

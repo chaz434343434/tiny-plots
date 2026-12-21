@@ -18,15 +18,19 @@ class BuildingType:
     stack: str
     stores: bool = False           # fellas deliver items here
     sells: dict | None = None      # {"items": n, "seconds": s}: auto-sells n items every s
-    recipes: tuple = ()            # Phase 9
-    aura: dict | None = None       # Phase 9
+    recipes: tuple[dict, ...] = ()     # raw recipes, see production.py
+    crafts_fellas: bool = False    # also offers every type in fella_types.json
+    aura: dict | None = None       # {"kind": "water", "radius": r}
+    beds: int = 0                  # raises the fella limit
+    text: str = ""                 # one line for the menus
     decoration: bool = False
 
 
 def load_buildings(path: Path = BUILDINGS_FILE) -> dict[str, BuildingType]:
     data = json.loads(path.read_text(encoding="utf-8"))
     return {building_id: BuildingType(**(fields | {"id": building_id,
-                                                   "size": tuple(fields["size"])}))
+                                                   "size": tuple(fields["size"]),
+                                                   "recipes": tuple(fields.get("recipes", ()))}))
             for building_id, fields in data.items()}
 
 
@@ -48,3 +52,9 @@ class Building:
     def cells(self) -> list[tuple[int, int]]:
         w, h = self.type.size
         return [(self.x + dx, self.y + dy) for dy in range(h) for dx in range(w)]
+
+    def around(self, radius: int) -> list[tuple[int, int]]:
+        """All tiles up to `radius` away, diagonals included, itself too."""
+        w, h = self.type.size
+        return [(x, y) for y in range(self.y - radius, self.y + h + radius)
+                for x in range(self.x - radius, self.x + w + radius)]

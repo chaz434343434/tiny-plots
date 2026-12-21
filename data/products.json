@@ -4,6 +4,11 @@
   "tomato": {"stack": "item_tomato"},
   "berry": {"stack": "item_berry"},
   "pumpkin": {"stack": "item_pumpkin"},
-  "flour": {"name": "Flour", "price": 24, "stack": "item_flour"},
-  "jam": {"name": "Jam", "price": 55, "stack": "item_jam"}
+  "flour": {"name": "Flour", "price": 28, "stack": "item_flour"},
+  "pickles": {"name": "Pickles", "price": 26, "stack": "item_pickles"},
+  "jam": {"name": "Jam", "price": 62, "stack": "item_jam"},
+  "wine": {"name": "Wine", "price": 95, "stack": "item_wine"},
+  "honey": {"name": "Honey", "price": 12, "stack": "item_honey"},
+  "syrup": {"name": "Syrup", "price": 17, "stack": "item_syrup"},
+  "fella_part": {"name": "Fella Part", "price": 0, "stack": "item_fella_part"}
 }
