@@ -15,7 +15,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from game.render.palette import BLUE, CLAY, CREAM, GRASS, INK, LEAF, MEADOW, SKIN, SOIL, STRAW, WOOD
+from game.core.crop import load_crops
+from game.render.palette import BLUE, CLAY, CREAM, GRASS, INK, LEAF, MEADOW, ORANGE, PLUM, RED, SKIN, SOIL, STRAW, WOOD
 
 SIZE = 16
 
@@ -135,12 +136,178 @@ def make_cursor(color):
     return [img]
 
 
+class Voxels:
+    """A stack built one little block at a time; slices are added as needed."""
+
+    def __init__(self, lift: int = 0):
+        self.lift = lift
+        self.slices = [new_slice() for _ in range(lift + 1)]
+
+    def put(self, x: int, y: int, z: int, color) -> None:
+        while len(self.slices) <= z + self.lift:
+            self.slices.append(new_slice())
+        if 0 <= x < SIZE and 0 <= y < SIZE:
+            self.slices[z + self.lift].putpixel((x, y), color)
+
+    def blob(self, cx, cy, radius, z0, height, pick) -> None:
+        """A rounded lump; pick(share of height, is_rim) chooses each color."""
+        for z in range(height):
+            level = z / max(1, height - 1)
+            r2 = radius * radius * (1 - (level * 1.7 - 0.75) ** 2 * 0.75)
+
+            def inside(x, y):
+                return (x - cx) ** 2 + (y - cy) ** 2 <= r2
+
+            for y in range(SIZE):
+                for x in range(SIZE):
+                    if inside(x, y):
+                        rim = not all(inside(x + a, y + b)
+                                      for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                        self.put(x, y, z0 + z, pick(level, rim))
+
+
+def leafy(rng):
+    def pick(level, rim):
+        shade = 0.4 + level * 2.4 + rng.uniform(-0.7, 0.7) + (0 if rim else 0.4)
+        return LEAF[max(0, min(3, round(shade)))]
+    return pick
+
+
+# Crops: every function fills `v` for a growth value from 0 (seedling) to 1 (ready).
+
+def sprout(v, x, y) -> None:
+    v.put(x, y, 0, LEAF[1])
+    v.put(x, y, 1, LEAF[2])
+    v.put(x - 1, y, 2, LEAF[3])
+    v.put(x + 1, y, 2, LEAF[3])
+
+
+def grow_carrot(v, growth, rng) -> None:
+    for x, y in ((4, 4), (11, 4), (4, 11), (11, 11)):
+        if growth == 0:
+            sprout(v, x, y)
+            continue
+        base = 0
+        if growth == 1:                                        # orange shoulders show
+            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+                v.put(x + dx, y + dy, 0, ORANGE)
+                v.put(x + dx, y + dy, 1, ORANGE)
+            base = 2
+        height = 2 + round(growth * 3)
+        for z in range(height):
+            v.put(x, y, base + z, LEAF[1])
+            reach = 1 + (z >= 2)
+            if z:
+                for dx, dy in ((reach, 0), (-reach, 0), (0, 1), (0, -1)):
+                    v.put(x + dx, y + dy, base + z, LEAF[2 + (z >= height - 2)])
+
+
+def grow_wheat(v, growth, rng) -> None:
+    height = 2 + round(growth * 7)
+    for y in (3, 8, 13):
+        for x in (2, 5, 8, 11, 14):
+            top = height + rng.randint(-1, 1) * (growth > 0)
+            for z in range(top):
+                head = growth > 0.5 and z >= top - 3
+                if growth == 1:
+                    color = STRAW[1 + (z >= top - 2)] if head else STRAW[0]
+                else:
+                    color = LEAF[3] if head else LEAF[1 + (z > top // 2)]
+                v.put(x, y, z, color)
+                if head:
+                    v.put(x - 1, y, z, STRAW[1] if growth == 1 else LEAF[2])
+
+
+def grow_bush(v, growth, rng, radius=5.4, height=9, fruit=None, stake=False) -> None:
+    if growth == 0:
+        sprout(v, 7, 8)
+        return
+    tall = max(3, round(height * (0.3 + 0.7 * growth)))
+    wide = radius * (0.45 + 0.55 * growth)
+    v.blob(7.5, 7.5, wide, 0, tall, leafy(rng))
+    if stake:
+        for z in range(tall + 2):
+            v.put(8, 7, z, WOOD[2])
+    if growth == 1 and fruit:
+        color, shine = fruit
+        # Fruit pokes out of the front, the sides and the top.
+        for x, y, z in ((4, 12, 2), (9, 13, 3), (12, 10, 3), (6, 12, 5), (11, 11, 6),
+                        (3, 8, 5), (8, 10, 8), (5, 6, 8), (11, 6, 8)):
+            z = min(z, tall - 1)
+            for dx in (0, 1):
+                v.put(x + dx, y, z, color)
+                v.put(x + dx, y, z + 1, color)
+            v.put(x, y, z + 1, shine)
+
+
+def grow_tomato(v, growth, rng) -> None:
+    grow_bush(v, growth, rng, radius=5.0, height=10, fruit=(RED, CLAY[2]), stake=growth > 0.5)
+
+
+def grow_berry(v, growth, rng) -> None:
+    grow_bush(v, growth, rng, radius=6.2, height=7, fruit=PLUM)
+
+
+def grow_pumpkin(v, growth, rng) -> None:
+    if growth == 0:
+        sprout(v, 7, 8)
+        return
+    leaves = ((3, 4), (12, 5), (3, 12), (12, 12), (8, 2), (7, 14))
+    for x, y in leaves[:2 + round(growth * 4)]:
+        for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+            v.put(x + dx, y + dy, 1, LEAF[2 if dx or dy else 3])
+        v.put(x, y, 0, LEAF[1])
+    if growth < 0.5:
+        return
+    ripe = growth == 1
+    size = 5.6 if ripe else 2 + growth * 2.6
+    tall = 8 if ripe else round(size * 1.4)
+    skin = (CLAY[1], ORANGE) if ripe else (LEAF[1], LEAF[2])
+    v.blob(7.5, 7.5, size, 0, tall, lambda level, rim: skin[level > 0.3])
+    for z in range(tall):                                      # ribs
+        for x in (5, 10):
+            for y in range(SIZE):
+                if v.slices[z + v.lift].getpixel((x, y))[3]:
+                    v.put(x, y, z, skin[0])
+    for z in range(tall, tall + 2):
+        v.put(7, 7, z, LEAF[0])
+        v.put(8, 7, z, LEAF[0])
+
+
+CROP_ART = {"carrot": grow_carrot, "wheat": grow_wheat, "tomato": grow_tomato,
+            "berry": grow_berry, "pumpkin": grow_pumpkin}
+SOIL_HEIGHT = 2            # crops start on top of the raised soil
+
+
+def make_crop(crop_id: str, stage: int, stages: int):
+    v = Voxels(lift=SOIL_HEIGHT)
+    grow = CROP_ART.get(crop_id, grow_bush)                    # new crops start as a bush
+    grow(v, stage / (stages - 1), random.Random(crop_id))
+    return v.slices
+
+
+def make_weeds():
+    """Dandelions along the front and sides, with bright puffs that are hard to miss."""
+    v = Voxels(lift=SOIL_HEIGHT)
+    for x, y, height in ((2, 8, 4), (4, 14, 3), (8, 15, 5), (12, 14, 4), (14, 7, 5)):
+        for dx in (-2, -1, 1, 2):                              # flat jagged leaves
+            v.put(x + dx, y, abs(dx) - 1, LEAF[0])
+        for z in range(height):
+            v.put(x, y, z, LEAF[0])
+        for dx, dy, dz in ((0, 0, 0), (-1, 0, 1), (0, 0, 1), (1, 0, 1), (0, 0, 2)):
+            v.put(x + dx, y + dy, height + dz, CREAM)
+    return v.slices
+
+
 STACKS = {
     "cube": make_cube, "tree": make_tree, "fella": make_fella, "plot": make_plot,
     **{f"grass_{i}": (lambda i=i: make_grass(i)) for i in range(4)},
     "tuft_a": lambda: make_tuft([(6, 8, 2), (8, 8, 3), (9, 9, 2)]),
     "tuft_b": lambda: make_tuft([(7, 8, 2), (9, 8, 1)]),
     "tuft_c": lambda: make_tuft([(6, 9, 2), (8, 7, 3), (10, 9, 2)], flower=CREAM),
+    "weeds": make_weeds,
+    **{f"{crop.stack}_{i}": (lambda c=crop, i=i: make_crop(c.id, i, c.stages))
+       for crop in load_crops().values() for i in range(crop.stages)},
     "cursor": lambda: make_cursor(CREAM),
     "cursor_locked": lambda: make_cursor(CLAY[1]),
 }

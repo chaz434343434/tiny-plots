@@ -1,0 +1,27 @@
+{
+  "carrot": {
+    "name": "Carrot", "stages": 4, "grow_seconds": 40, "water_needed": 2,
+    "weed_chance": 0.01, "sell_price": 3, "seed_cost": 1,
+    "unlock_cost": 0, "unlock_requires": null, "stack": "crop_carrot"
+  },
+  "wheat": {
+    "name": "Wheat", "stages": 4, "grow_seconds": 60, "water_needed": 2,
+    "weed_chance": 0.008, "sell_price": 5, "seed_cost": 2,
+    "unlock_cost": 25, "unlock_requires": null, "stack": "crop_wheat"
+  },
+  "tomato": {
+    "name": "Tomato", "stages": 4, "grow_seconds": 90, "water_needed": 4,
+    "weed_chance": 0.008, "sell_price": 9, "seed_cost": 3,
+    "unlock_cost": 80, "unlock_requires": {"carrot": 20}, "stack": "crop_tomato"
+  },
+  "berry": {
+    "name": "Berry", "stages": 4, "grow_seconds": 120, "water_needed": 3,
+    "weed_chance": 0.006, "sell_price": 13, "seed_cost": 4,
+    "unlock_cost": 200, "unlock_requires": {"wheat": 30}, "stack": "crop_berry"
+  },
+  "pumpkin": {
+    "name": "Pumpkin", "stages": 5, "grow_seconds": 180, "water_needed": 5,
+    "weed_chance": 0.006, "sell_price": 24, "seed_cost": 7,
+    "unlock_cost": 500, "unlock_requires": {"tomato": 40}, "stack": "crop_pumpkin"
+  }
+}

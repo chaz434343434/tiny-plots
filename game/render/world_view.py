@@ -6,7 +6,7 @@ import random
 from game.core.tile import Tile
 from game.core.world import World
 from game.render.camera import Camera
-from game.render.palette import FOG
+from game.render.palette import FOG, WET
 from game.render.renderer import GROUND, MARKS, Renderer
 from game.render.stack import StackSprite
 from game.render.viewport import INTERNAL_SIZE
@@ -23,6 +23,12 @@ class WorldView:
         self.grass = [self._looks(f"grass_{i}") for i in range(4)]
         tufts = [self._looks(name) for name in TUFTS]
         self.cursors = [StackSprite.load("cursor_locked"), StackSprite.load("cursor")]
+
+        plot = StackSprite.load("plot")
+        self.soil = (plot, plot.tinted(WET))               # [dry, wet]
+        self.weeds = StackSprite.load("weeds")
+        self.crops = {crop.id: [StackSprite.load(f"{crop.stack}_{i}") for i in range(crop.stages)]
+                      for crop in world.crops.values()}
 
         # Decoration comes from the world seed, so a farm always looks the same.
         rng = random.Random(world.seed)
@@ -64,8 +70,18 @@ class WorldView:
         for ty in rows:
             for tx in columns:
                 index = ty * world.width + tx
-                owned = world.tiles[index].owned
+                tile = world.tiles[index]
+                owned = tile.owned
                 x, y = tx * TILE, ty * TILE
+                if tile.ground_type == "soil":
+                    renderer.add(self.soil[tile.wet], x + half, y + half, layer=GROUND)
+                    crop = tile.crop
+                    if crop:
+                        renderer.add(self.crops[crop.type.id][crop.stage], x + half, y + half)
+                        if crop.weeds:
+                            # Just in front of its own crop, behind the next row.
+                            renderer.add(self.weeds, x + half, y + half + 0.1)
+                    continue
                 renderer.add(self.ground[index][owned], x + half, y + half, layer=GROUND)
                 tuft = self.tufts.get((tx, ty))
                 if tuft:

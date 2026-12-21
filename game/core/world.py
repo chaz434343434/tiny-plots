@@ -1,5 +1,8 @@
 """The grid of tiles and the rules about what fits where."""
 
+from random import Random
+
+from game.core.crop import Crop, CropType, load_crops
 from game.core.tile import Tile
 
 WORLD_SIZE = (40, 40)
@@ -8,10 +11,14 @@ START_SIZE = 6
 
 class World:
     def __init__(self, width: int = WORLD_SIZE[0], height: int = WORLD_SIZE[1],
-                 start_size: int = START_SIZE, seed: int = 1):
+                 start_size: int = START_SIZE, seed: int = 1,
+                 crops: dict[str, CropType] | None = None):
         if width <= 0 or height <= 0:
             raise ValueError("world size must be positive")
         self.width, self.height, self.seed = width, height, seed
+        self.rng = Random(seed)
+        self.crops = load_crops() if crops is None else crops
+        self.planted: dict[tuple[int, int], Tile] = {}    # tiles with a crop
         self.tiles = [Tile(x, y) for y in range(height) for x in range(width)]
         left, top = (width - start_size) // 2, (height - start_size) // 2
         for tile in self.tiles:
@@ -44,3 +51,45 @@ class World:
                         or tile.crop is not None):
                     return False
         return True
+
+    def tick(self) -> None:
+        """Advance the world by one logic step."""
+        for tile in self.planted.values():
+            tile.crop.tick(self.rng)
+
+    # Farm work. Each returns something truthy if it changed the tile.
+
+    def plant(self, x: int, y: int, crop_id: str) -> bool:
+        crop_type = self.crops[crop_id]
+        if not self.can_place(x, y):
+            return False
+        tile = self.get(x, y)
+        tile.ground_type = "soil"
+        tile.crop = Crop(crop_type)
+        self.planted[x, y] = tile
+        return True
+
+    def water(self, x: int, y: int) -> bool:
+        """Fill the tile up. Extra water is not stored."""
+        tile = self.planted.get((x, y))
+        if tile is None or tile.crop.ready or tile.crop.water == tile.crop.type.water_ticks:
+            return False
+        tile.crop.water = tile.crop.type.water_ticks
+        return True
+
+    def pull_weeds(self, x: int, y: int) -> bool:
+        tile = self.planted.get((x, y))
+        if tile is None or not tile.crop.weeds:
+            return False
+        tile.crop.weeds = False
+        return True
+
+    def harvest(self, x: int, y: int, force: bool = False) -> str | None:
+        """Take a ready crop and return its id. `force` takes unripe ones too."""
+        tile = self.planted.get((x, y))
+        if tile is None or not (tile.crop.ready or force):
+            return None
+        crop_id = tile.crop.type.id
+        tile.crop = None
+        del self.planted[x, y]
+        return crop_id

@@ -11,6 +11,7 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
 
 - Art: `tools/gen_stacks.py` writes assets/stacks; colors only from game/render/palette.py.
 - Benchmark: `.venv\Scripts\python tools/bench_stacks.py` (500 sprites, no window)
+- New crop: add it to data/crops.json, optionally a drawing in CROP_ART, then rerun gen_stacks.py.
 - Never rotate slices per frame: draw through StackSprite.bake (cached per angle and zoom).
 - World units are ground pixels (16 per tile), +y toward the viewer; the camera squashes y by TILT.
 
@@ -19,4 +20,7 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
 - Phase 2 done (stacks, baking, depth-sorted renderer, camera).
 - Phase 3 done (Tile/World in game/core, game/render/world_view.py draws ground, fog and hover).
   Skipped: the optional per-tile terrace heights.
-- Next: Phase 4, only when the user asks.
+- Phase 4 done (data/crops.json, game/core/crop.py, World.plant/water/pull_weeds/harvest/tick).
+  Weeds fully stop growth; weed_chance is per second. The click/Q/E/H controls and help text in
+  app.py are temporary: Q waters because W pans the camera.
+- Next: Phase 5, only when the user asks.

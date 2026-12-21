@@ -2,14 +2,26 @@
 
 from dataclasses import dataclass
 
+from game.core.crop import Crop, CropState
+
 
 @dataclass
 class Tile:
     x: int
     y: int
     owned: bool = False
-    ground_type: str = "grass"
+    ground_type: str = "grass"     # "grass", or "soil" once something was planted
     occupant: str | None = None    # id of the building or decoration standing here
-    crop: object | None = None     # filled in by Phase 4
-    weeds: bool = False
-    wet: bool = False
+    crop: Crop | None = None
+
+    @property
+    def crop_state(self) -> CropState:
+        return self.crop.state if self.crop else CropState.EMPTY
+
+    @property
+    def weeds(self) -> bool:
+        return self.crop is not None and self.crop.weeds
+
+    @property
+    def wet(self) -> bool:
+        return self.crop is not None and self.crop.water > 0
