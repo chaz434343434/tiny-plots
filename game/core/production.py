@@ -24,6 +24,11 @@ class Recipe:
         return cls(dict(data["in"]), dict(data["out"]), data["seconds"])
 
     @property
+    def key(self) -> str:
+        """Names the recipe in save files."""
+        return self.fella or next(iter(self.outputs))
+
+    @property
     def ticks(self) -> int:
         return round(self.seconds * TICK_RATE)
 

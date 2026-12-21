@@ -50,7 +50,7 @@ def test_no_click_areas_overlap_at_any_scroll(ui, menu):
     ui.open(menu)
     ui.update(0)
     screen = pygame.Rect((0, 0), INTERNAL_SIZE)
-    scrolls = max(box.max_scroll for box in lists_in(ui))
+    scrolls = max((box.max_scroll for box in lists_in(ui)), default=0)
     for scroll in range(0, scrolls + 1, 7):
         for box in lists_in(ui):
             box.scroll_to(scroll)

@@ -280,17 +280,21 @@ class Simulation:
         return self.add_fella(name, cell,
                               self.fella_types[type_id].priority, type_id)
 
-    def scan(self) -> None:
-        """Once a second: refresh jobs, sprinklers and what may be sold."""
-        self._sync_production()
+    def update_reserves(self) -> None:
+        """Which buildings have made enough, what may not be sold, and the price bonus."""
         items, storage = self.economy.items, self.economy.storage
         for production in self.production.values():
             made = production.recipe.outputs if production.recipe else {}
             production.enough = bool(made) and all(
                 not items[i].price and storage[i] >= KEEP_LIMIT for i in made)
         self.economy.bonus = self.coziness
-        self.leisure.update(self.fellas, self.paths)
         self.economy.reserved = reserved_items(self.production.values())
+
+    def scan(self) -> None:
+        """Once a second: refresh jobs, sprinklers and what may be sold."""
+        self._sync_production()
+        self.leisure.update(self.fellas, self.paths)
+        self.update_reserves()
         for building in self.world.buildings.values():
             aura = building.type.aura
             if aura and aura["kind"] == "water":

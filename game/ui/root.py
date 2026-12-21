@@ -2,14 +2,17 @@
 
 import pygame
 
+from game.core.offline import Summary
 from game.core.sim import Simulation
 from game.core.tile import Tile
 from game.render.palette import CREAM, INK
 from game.render.stack import StackSprite
 from game.render.viewport import INTERNAL_SIZE
 from game.ui.art import UiArt
+from game.ui.away import AwayPanel
 from game.ui.build_menu import BuildMenu
 from game.ui.fella_menu import FellaMenu
+from game.ui.game_menu import GameMenu, SaveInfo
 from game.ui.goals_menu import GoalsMenu
 from game.ui.hud import MARGIN, Hud
 from game.ui.make_menu import MakeMenu
@@ -20,14 +23,16 @@ from game.ui.widgets import Button, Container, Panel, Skin, draw_tooltip
 
 MENU_WIDTH = 166
 TOOLBAR_HEIGHT = 16
-MENUS = ("Seeds", "Build", "Fellas", "Shop", "Goals")
+MENUS = ("Seeds", "Build", "Fellas", "Shop", "Goals", "Game")
 BUTTON_WIDTH = 39
 
 
 class GameUi:
-    def __init__(self, sim: Simulation, item_sprites: dict[str, StackSprite]):
+    def __init__(self, sim: Simulation, item_sprites: dict[str, StackSprite],
+                 saving: SaveInfo | None = None):
         self.sim, self.skin = sim, Skin()
-        art = UiArt(sim, item_sprites)
+        self.art = art = UiArt(sim, item_sprites)
+        self.popup: Panel | None = None        # covers everything until it is closed
         self.hud = Hud(sim, art)
         self.tools = WorldTools(sim, self.hud.say)
 
@@ -40,6 +45,7 @@ class GameUi:
             "Fellas": FellaMenu(spot, size, sim, art, self.close),
             "Shop": Shop(spot, size, sim, self.tools, art, self.close),
             "Goals": GoalsMenu(spot, size, sim, self.close),
+            "Game": GameMenu(spot, size, saving or SaveInfo(), self.skin.font, self.close),
             "Make": MakeMenu(spot, size, sim, art, self.close)}    # no toolbar button
         self.menu: str | None = None
         step = BUTTON_WIDTH + 2
@@ -78,14 +84,27 @@ class GameUi:
         else:
             self.open("Build")
 
+    def show_away(self, summary: Summary) -> None:
+        self.popup = AwayPanel(self.sim, self.art, summary, self.close_popup)
+
+    def close_popup(self) -> None:
+        self.popup = None
+
     @property
     def layers(self) -> list[Container]:
+        """Whatever can be used right now, topmost first."""
+        return [self.popup] if self.popup else self._base_layers
+
+    @property
+    def _base_layers(self) -> list[Container]:
         menu = [self.menus[self.menu]] if self.menu else []
         return [*menu, self.toolbar, self.hud]
 
     # Input. Each returns True when the UI used it, so the world must not.
 
     def contains(self, pos) -> bool:
+        if self.popup:
+            return pos is not None
         return pos is not None and (self.hud.contains(pos) or any(
             layer.rect.collidepoint(pos) for layer in self.layers if layer is not self.hud))
 
@@ -112,7 +131,9 @@ class GameUi:
 
     def back(self) -> None:
         """Right click or Esc: put the tool away, or else close the menu."""
-        if not self.tools.cancel():
+        if self.popup:
+            self.close_popup()
+        elif not self.tools.cancel():
             self.close()
 
     # Drawing
@@ -125,10 +146,12 @@ class GameUi:
             self.menus[self.menu].refresh()
 
     def draw(self, surface: pygame.Surface, mouse, hovered: Tile | None) -> None:
-        for layer in self.layers:
-            layer.draw(surface, self.skin, mouse)
+        for layer in self._base_layers:
+            layer.draw(surface, self.skin, None if self.popup else mouse)
         if self.tools.status:
             self._draw_status(surface)
+        if self.popup:
+            self.popup.draw(surface, self.skin, mouse)
         if mouse is not None:
             tip = (next((t for layer in self.layers if (t := layer.tip_at(mouse))), "")
                    if self.contains(mouse) else self.world_tip(hovered))

@@ -59,4 +59,12 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   stack's json. Camera.rotate (Q/E): Renderer.add turns everything; use near= to sort something in
   front, and angle=-camera.degrees for things that face the viewer. Never add y offsets to sort.
   tools/bench_farm.py times a busy farm with 30 fellas.
-- Next: Phase 11, only when the user asks.
+- Phase 11 done. core/save.py: dump(sim) / restore(data), SaveStore (atomic writes, backups at
+  most every 5 minutes, damaged files renamed to *.unreadable). New state in the simulation must be
+  added to dump AND restore; tests/test_save.py plays on after loading and compares everything.
+  Changing the format: raise VERSION and add a function to MIGRATIONS.
+  core/offline.py catches up in 1-minute steps; new rules that change income belong there too.
+  tests/test_offline.py keeps it close to real play; tuning in data/offline.json.
+  App only touches the disk when given a store. Saves: %LOCALAPPDATA%\TinyPlots, or --save-dir.
+  Tests and check scripts must never use the default folder: that is the player's real farm.
+- Next: Phase 12, only when the user asks.

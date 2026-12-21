@@ -9,8 +9,10 @@ os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 import pygame
 
 from game.core.clock import NS_PER_SECOND, TICK_RATE, FixedClock
+from game.core.offline import catch_up
+from game.core.save import SaveStore
 from game.core.sim import Simulation
-from game.render.camera import PAN_SPEED, Camera
+from game.render.camera import PAN_SPEED, ZOOMS, Camera
 from game.render.daylight import NightLight, day_share, sun_shear
 from game.render.fella_view import FellaView
 from game.render.palette import CREAM, INK, VOID
@@ -19,6 +21,7 @@ from game.render.renderer import Renderer
 from game.render.stack import StackSprite
 from game.render.viewport import INTERNAL_SIZE, fit, present, window_to_internal
 from game.render.world_view import WorldView, load_item_sprites
+from game.ui.game_menu import SaveInfo
 from game.ui.root import MENU_WIDTH, MENUS, GameUi
 from game.ui.tools import Tool
 
@@ -26,6 +29,7 @@ TITLE = "Tiny Plots"
 WINDOW_SIZE = (1280, 720)
 SLOW_TICK_MS = 0.5 * 1000 / TICK_RATE     # half the time there is for one tick
 WARN_EVERY = 60 * TICK_RATE
+AUTOSAVE_SECONDS = 60
 MAX_FPS = 120  # rendering cap; logic speed does not depend on it
 
 ZOOM_KEYS = {pygame.K_EQUALS: 1, pygame.K_PLUS: 1, pygame.K_KP_PLUS: 1,
@@ -52,19 +56,30 @@ class RateMeter:
 
 
 class App:
-    def __init__(self, max_fps: int = MAX_FPS, hidden: bool = False):
+    def __init__(self, max_fps: int = MAX_FPS, hidden: bool = False,
+                 store: SaveStore | None = None):
+        """Without a store the game starts fresh and never touches the disk."""
         pygame.init()
         self.window = pygame.Window(TITLE, WINDOW_SIZE, resizable=True, hidden=hidden)
         self.window.minimum_size = INTERNAL_SIZE
         self.internal = pygame.Surface(INTERNAL_SIZE)
         self.clock = FixedClock()
-        self.sim = Simulation()
+        self.store = store
+        self.sim, extra, summary, note = self.load()
         items = load_item_sprites(self.sim.economy.items)
         self.view = WorldView(self.sim.world, items, self.sim.production)
         self.fella_view = FellaView(self.sim, items)
-        self.ui = GameUi(self.sim, items)
+        self.saving = SaveInfo(store.folder if store else None, self.save)
+        self.save_in = AUTOSAVE_SECONDS
+        self.ui = GameUi(self.sim, items, self.saving)
+        if summary:
+            self.ui.show_away(summary)
+        if note:
+            for line in reversed(note.split("\n")):
+                self.ui.hud.say(line, 12)
         # A little left of center, so an open menu does not cover the first farm.
         self.camera = Camera(self.view.bounds[0] / 2 - 18, self.view.bounds[1] / 2, zoom=2)
+        self.restore_view(extra.get("view"))
         self.renderer = Renderer(self.camera)
         self.particles = Particles(self.sim)
         self.night = NightLight(INTERNAL_SIZE)
@@ -78,6 +93,39 @@ class App:
         self.show_debug = False
         self.running = True
         self.frames = 0
+
+    # Saving
+
+    def load(self) -> tuple:
+        """(simulation, extra data, offline summary or None, note for the player)"""
+        loaded, note = self.store.load() if self.store else (None, "")
+        if loaded is None:
+            return Simulation(), {}, None, note
+        summary = catch_up(loaded.sim, time.time() - loaded.saved_at)
+        return loaded.sim, loaded.extra, summary, note
+
+    def save(self) -> bool:
+        if self.store is None:
+            return False
+        self.save_in = AUTOSAVE_SECONDS
+        view = [self.camera.x, self.camera.y, self.camera.zoom, self.camera.turn]
+        try:
+            self.store.save(self.sim, {"view": view})
+        except OSError as error:               # full or missing disk: keep playing
+            self.saving.problem = str(error)
+            self.ui.hud.say("Could not save the farm!", 8)
+            return False
+        self.saving.saved_at, self.saving.problem = time.time(), ""
+        return True
+
+    def restore_view(self, view) -> None:
+        try:
+            x, y, zoom, turn = view
+            if zoom in ZOOMS:
+                self.camera.x, self.camera.y, self.camera.zoom = float(x), float(y), zoom
+                self.camera.rotate(int(turn))
+        except (TypeError, ValueError):
+            pass                               # a nicety, not worth losing a farm over
 
     # Input
 
@@ -235,6 +283,9 @@ class App:
             self.view.update(elapsed)
             self.particles.update(elapsed)
             self.ui.update(elapsed)
+            self.save_in -= elapsed
+            if self.save_in <= 0:
+                self.save()
 
             self.draw(self.clock.alpha)
             present(self.internal, self.window.get_surface(), INK)
@@ -246,6 +297,7 @@ class App:
             if seconds is not None and now - start >= seconds * NS_PER_SECOND:
                 self.running = False
             limiter.tick(self.max_fps)  # 0 means no cap
+        self.save()                     # not after a crash: the last autosave is safer then
 
     def close(self) -> None:
         self.window.destroy()
