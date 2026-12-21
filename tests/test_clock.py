@@ -1,6 +1,7 @@
 import random
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -51,4 +52,5 @@ def test_core_does_not_import_pygame():
     code = ("import importlib, pkgutil, sys, game.core as c\n"
             "for m in pkgutil.iter_modules(c.__path__): importlib.import_module('game.core.' + m.name)\n"
             "sys.exit('pygame' in sys.modules)")
-    assert subprocess.run([sys.executable, "-c", code]).returncode == 0
+    root = Path(__file__).resolve().parents[1]  # so it works from any folder
+    assert subprocess.run([sys.executable, "-c", code], cwd=root).returncode == 0
