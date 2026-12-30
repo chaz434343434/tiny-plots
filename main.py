@@ -10,7 +10,7 @@ import pygame
 from game.app import MAX_FPS, App
 from game.core.paths import FROZEN
 from game.core.save import SaveStore, default_folder
-from game.report import write_crash
+from game.report import log_crash, watch_crashes, write_crash
 from game.settings import SettingsFile
 from game.stress import stress_farm
 from game.updates import Updater, packaged_updater
@@ -88,11 +88,15 @@ def main(argv: list[str] | None = None) -> None:
         traceback.print_exc()
         folder = args.save_dir or (default_folder() if args.smoke is None else None)
         place = "It could not be written to a file."
-        if folder:
-            try:
-                place = f"Details are in:\n{write_crash(folder, error)}"
-            except OSError:
-                pass
+        try:
+            if args.smoke is None:
+                log = log_crash(error)
+            else:                              # the check of a build reads it there
+                log = write_crash(folder, error) if folder else None
+            if log:
+                place = f"Details are in:\n{log}"
+        except OSError:
+            pass
         # A version that cannot even start must still be able to get its repair.
         mend = updater is not None and folder and SettingsFile(folder).load().auto_update
         if mend:
@@ -107,4 +111,5 @@ def main(argv: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
+    watch_crashes()
     main()

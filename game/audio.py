@@ -84,5 +84,6 @@ class Audio:
 
     def stop(self) -> None:
         if self.on:
-            pygame.mixer.stop()
+            if pygame.mixer.get_init():     # another App may have closed it
+                pygame.mixer.stop()
             self.on = False

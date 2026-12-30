@@ -41,3 +41,4 @@ UPDATES
 SOMETHING WRONG?
   Game menu, "Report a bug" writes bug_report.txt with details about your computer and
   farm. Nothing is sent by itself. Send the file to whoever gave you the game.
+  Crashes are written to "CC Games\logs\Tiny Plots.log" in your user folder.

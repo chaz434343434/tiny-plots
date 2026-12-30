@@ -91,7 +91,10 @@ Python 3.11+ + pygame-ce idle farming game with sprite-stacked art. Full plan: P
   README). Needs requirements-build.txt. Find files only with core/paths.resource_path.
   A release: raise game/version.py, add to CHANGELOG.md, run tools/soak.py and the build.
   BUG_URL in game/version.py is empty: "Report a bug" then only writes bug_report.txt.
-  Crashes go to crash.log next to the farm (main.py). tools/gen_icon.py makes the icon.
+  Crashes go to <user folder>\CC Games\logs\Tiny Plots.log (%CC_LIBRARY%\logs if set);
+  game/cc_crash.py is a copy of CCGameLauncher/kit/cc_crash.py: change it there. --smoke runs write
+  crash.log into their --save-dir instead. Tests get their own CC_LIBRARY (tests/conftest.py).
+  tools/gen_icon.py makes the icon.
 - 1.1.0: game/desktop.py, the farm as part of the desktop (settings.desktop, on by default; App
   self.overlay). The window is borderless and the color cutout.CLEAR is see-through, so anything
   half transparent or multiplied over empty pixels must go between Cutout.take and restore.

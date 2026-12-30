@@ -1,6 +1,7 @@
 """Version, crash log, bug report and everything the packaged program needs."""
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -49,7 +50,7 @@ def crash(*_):
     raise RuntimeError(f"no such file: {Path.home() / 'secret.txt'}")
 
 
-def test_crash_is_written_down(tmp_path, monkeypatch):
+def test_crash_of_a_build_check_stays_with_its_saves(tmp_path, monkeypatch):
     monkeypatch.setattr(App, "run", crash)
     with pytest.raises(SystemExit) as end:
         main.main(["--smoke", "1", "--save-dir", str(tmp_path)])
@@ -58,6 +59,46 @@ def test_crash_is_written_down(tmp_path, monkeypatch):
     assert "RuntimeError: no such file" in log and VERSION in log
     assert str(Path.home()) not in log and Path.home().name not in log
     assert not (tmp_path / "farm.json").exists()           # a broken state is never saved
+    assert not shared_log().exists()
+
+
+def shared_log() -> Path:
+    return Path(os.environ["CC_LIBRARY"]) / "logs" / "Tiny Plots.log"
+
+
+@pytest.mark.parametrize("where", ["game", "thread", "inside SDL"])
+def test_crash_goes_to_the_log_folder_of_all_cc_games(tmp_path, where):
+    """The whole program, started like a player does."""
+    code = """if True:
+        import faulthandler, runpy, sys, threading
+        from pathlib import Path
+        from game.app import App
+        where = sys.argv.pop(1)
+        def crash():
+            raise RuntimeError(f"forced crash {Path.home() / 'secret.txt'}")
+        def start(*args, **kwargs):
+            if where == "thread":
+                threading.Thread(target=crash).start()
+                sys.exit()
+            if where == "inside SDL":
+                faulthandler._sigsegv()
+            crash()
+        App.__init__ = start
+        runpy.run_path("main.py", run_name="__main__")
+        """
+    subprocess.run([sys.executable, "-c", code, where, "--save-dir", str(tmp_path)], cwd=ROOT,
+                   env=os.environ | {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"},
+                   capture_output=True, timeout=60)
+    log = shared_log().read_text(encoding="utf-8")
+    if where == "inside SDL":
+        assert "Windows fatal exception" in log or "Segmentation fault" in log
+    else:
+        assert re.search(rf"^=== \S+ \S+  Tiny Plots {VERSION} ===$", log, re.M)
+        assert "RuntimeError: forced crash ~" in log and log.count("===\n") == 1
+        assert str(Path.home()) not in log
+    assert not (tmp_path / "crash.log").exists()
+    assert report.last_crash(tmp_path) != "none\n"
+    assert str(Path.home()) not in report.last_crash(tmp_path)
 
 
 def test_player_is_told_about_a_crash(tmp_path, monkeypatch):
@@ -67,20 +108,26 @@ def test_player_is_told_about_a_crash(tmp_path, monkeypatch):
     monkeypatch.delenv("SDL_VIDEODRIVER", raising=False)
     with pytest.raises(SystemExit):
         main.main(["--save-dir", str(tmp_path)])
-    assert len(shown) == 1 and str(tmp_path / "crash.log") in shown[0][1]
+    assert len(shown) == 1 and str(shared_log()) in shown[0][1]
     blocked = tmp_path / "file"
     blocked.write_text("in the way")
+    monkeypatch.setenv("CC_LIBRARY", str(blocked))
     with pytest.raises(SystemExit):
-        main.main(["--save-dir", str(blocked)])            # not even the log can be written
-    assert len(shown) == 2
+        main.main(["--save-dir", str(tmp_path)])           # not even the log can be written
+    assert len(shown) == 2 and "could not be written" in shown[1][1]
 
 
 def test_bug_report(tmp_path):
-    (tmp_path / "crash.log").write_text("RuntimeError: oh no")
+    assert report.last_crash(tmp_path) == "none\n"
+    (tmp_path / "crash.log").write_text("RuntimeError: from an older version")
+    assert "older version" in report.last_crash(tmp_path)
+    for text in ("the first one", "oh no"):
+        assert report.log_crash(RuntimeError(text)) == shared_log()
     path = report.write_report(tmp_path, Simulation(), Settings(), (1280, 720), 0.1, 2)
     text = path.read_text(encoding="utf-8")
     for part in (VERSION, "What went wrong?", "1280x720", "2 fellas", "oh no", "'autosave': 60"):
         assert part in text
+    assert "the first one" not in text and "older version" not in text     # only the last crash
     assert str(Path.home()) not in text
 
 

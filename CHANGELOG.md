@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.3
+
+- Crashes are written to "CC Games\logs\Tiny Plots.log" in your user folder, together with the
+  logs of the other CC games. "Report a bug" quotes the last one. Nothing is ever sent
+
 ## 1.5.2
 
 - On the desktop, buttons and menus can be dragged anywhere on the screen, far from the farm.
