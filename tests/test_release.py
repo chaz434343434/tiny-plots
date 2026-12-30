@@ -101,6 +101,19 @@ def test_crash_goes_to_the_log_folder_of_all_cc_games(tmp_path, where):
     assert str(Path.home()) not in report.last_crash(tmp_path)
 
 
+def test_account_name_of_a_crash_inside_sdl_is_cleaned_at_the_next_start(tmp_path):
+    log = shared_log()
+    log.parent.mkdir(parents=True)
+    path = str(Path.home() / "game.py")
+    log.write_text(f'=== a crash ===\n  File "{path}", line 1\n  File "{path.upper()}", line 2\n')
+    assert Path.home().name.lower() not in report.last_crash(tmp_path).lower()   # not even before
+    subprocess.run([sys.executable, "-c", "from game.report import watch_crashes; watch_crashes()"],
+                   cwd=ROOT, env=os.environ, check=True, timeout=60)
+    text = log.read_text(encoding="utf-8")
+    assert "=== a crash ===" in text and text.count("~") == 2
+    assert Path.home().name.lower() not in text.lower()
+
+
 def test_player_is_told_about_a_crash(tmp_path, monkeypatch):
     shown = []
     monkeypatch.setattr(main, "run", crash)

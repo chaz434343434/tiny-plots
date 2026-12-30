@@ -25,10 +25,7 @@ LONGEST = 20_000            # characters of a crash in a bug report
 
 def anonymous(text: str) -> str:
     """Paths in error messages contain the name of the Windows account."""
-    home = str(Path.home())
-    for form in (home, home.replace("\\", "/"), home.replace("\\", "\\\\")):
-        text = text.replace(form, "~")
-    return text
+    return cc_crash._private(text)
 
 
 def about() -> str:

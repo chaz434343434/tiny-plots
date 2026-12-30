@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.4
+
+- The crash log also leaves out your Windows account name after crashes inside the graphics or
+  sound library
+
 ## 1.5.3
 
 - Crashes are written to "CC Games\logs\Tiny Plots.log" in your user folder, together with the
